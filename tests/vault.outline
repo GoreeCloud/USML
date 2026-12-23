@@ -1,0 +1,68 @@
+page "Vault, passwords"
+  complementary "Places"
+    text "Vault"
+    navigation "Places"
+      link "Overview" (to overview)
+      link "Passwords" (current, to passwords)
+      link "Passkeys" (to passkeys)
+      link "MFA" (to mfa)
+      link "Chambers" (to chambers)
+      link "Family" (to family)
+      link "Sentinel" (to sentinel)
+      link "Timeline" (to timeline)
+      link "Settings" (to settings)
+    button "Lock now" (does lock)
+  main
+    header
+      heading "Passwords" (level 1)
+      text "10 in 3 open chambers · Offline, on this device only" (read out when it changes)
+    text field "Search passwords"
+    list "Passwords" (scrolls)
+      list item (does open-record)
+        text "Example Bank"
+        text "ada@example.com · Household"
+      list item (current, does open-record)
+        text "Example Mail"
+        text "ada@example.com · Personal"
+      list item (does open-record)
+        text "Garden forum"
+        text "ada-l · Personal"
+        text "Used twice"
+      list item (does open-record)
+        text "Home router"
+        text "admin · Household"
+      list item (does open-record)
+        text "Library card"
+        text "2041 5588 · Household"
+      list item (does open-record)
+        text "Rail tickets"
+        text "ada@example.com · Travel"
+      list item (does open-record)
+        text "School portal"
+        text "lovelace-family · Household"
+        text "Used twice"
+      list item (does open-record)
+        text "Seed shop"
+        text "ada@example.com · Personal"
+      list item (does open-record)
+        text "Sample streaming"
+        text "house@example.com · Household"
+      list item (does open-record)
+        text "Weather station"
+        text "station-4 · Household"
+    region "Example Mail"
+      region "About this design"
+        text "A design, not an app. Everything here is invented. Don't use Vault for real passwords yet."
+      heading "Example Mail" (level 2)
+      text "Password · Personal chamber"
+      text field "User name" ("ada@example.com")
+      button "Copy User name" (does copy-value)
+      text field "Password" (secret, hidden)
+      button "Copy Password" (does copy-value)
+      text "One-time code"
+      text "492 031"
+      button "Copy one-time code" (does copy-code)
+      text "Changes in 18 seconds"
+      text "Password changed 41 days ago. Not used anywhere else in your open chambers."
+      button "Edit" (does edit-record)
+      button "History" (does show-history)

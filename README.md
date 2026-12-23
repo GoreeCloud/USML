@@ -4,14 +4,18 @@
 
 USML is GoreeCloud's own language for interfaces and documents. It does the work that HTML and CSS share between them, in one file, with one set of rules. It has its own compiler, its own layout model and its own rendering engine, so nothing in it depends on a browser.
 
-> **Status: 0.2.0-dev.1, in development.** It reads USML, checks it, and draws real pages. It can't respond to clicks or typing yet, and the language will change without notice. Don't build a product on it.
+> **Status: 0.3.0-dev.1, in development.** It reads USML, checks it, and draws real pages. It can't respond to clicks or typing yet, and the language will change without notice. Don't build a product on it.
 
 ![A home server page with a dark banner, a list of services and storage meters, drawn by USML](docs/images/home-server.png)
 
 *Drawn by `usml render` from [one file](examples/home-server.usml), with no browser involved. The same file [on a phone, in the dark theme](docs/images/home-server-phone-dark.png), [a recipe](docs/images/recipe.png) and [a settings screen](docs/images/settings.png).*
 
+![A task list with places on the left, tasks for today in the middle and the chosen task on the right](docs/images/tasks.png)
+
+*A first design for GoreeCloud Tasks, which has no interface yet, from [one file](examples/screens/tasks.usml). Also [on a phone](docs/images/tasks-phone-dark.png), [a first design for Vault](docs/images/vault.png), and [the real Overview screen](docs/images/overview.png), rebuilt.*
+
 ```text
-usml 0.2
+usml 0.3
 
 theme { accent: lagoon }
 
@@ -64,7 +68,7 @@ CODI=../codi/target/release/codi tests/run.sh
 | Path | Purpose |
 | --- | --- |
 | `src` | The compiler and engine, in Codi |
-| `examples` | Five files, one of them full of mistakes on purpose |
+| `examples` | Five files, one of them full of mistakes on purpose, and three GoreeCloud screens in `screens` |
 | `web` | The WebAssembly build and a live workspace page |
 | `tests` | Test runner and random damage testing |
 | `tools` | Generators for the font, icon and token data |
@@ -79,4 +83,4 @@ Tested on Linux x86-64, and as WebAssembly in Node.js 22 and Chrome. Everything 
 
 ## License
 
-[Apache-2.0](LICENSE). The built-in font is Inter, under the [SIL Open Font License](third_party/inter/OFL.txt). See [third-party material](third_party/README.md).
+[Apache-2.0](LICENSE). The built-in fonts are Inter and Liberation Mono, both under the SIL Open Font License. See [third-party material](third_party/README.md).

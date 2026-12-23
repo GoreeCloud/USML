@@ -65,10 +65,24 @@ fn element(var b: Builder, n: syntax.Node, args: Map[Text, syntax.Val], slot: Li
         // Its properties belong to the element that was meant, so they are not judged.
         out.body = n.body.filter(fn(i) { match i { Set(p) => return false, _ => return true } })
     } else if n.has_text and catalog.is_container(n.kind) and not ["page", "table", "cell"].contains(n.kind) { bad(var b, "element", n.at, "`{n.kind}` holds other elements, so its text would not show", "put the text in an element: text \"...\"") }
+    if b.file.version < 0.3 {
+        if catalog.is_new(n.kind) { newer(var b, n.at, n.kind) }
+        for i in n.body { match i { Set(p) => { if catalog.is_new(p.name) { newer(var b, p.at, p.name) } }, _ => {} } }
+    }
     var body: List[syntax.Item] = []
     if n.kind == "cell" and n.has_text {
         b.ids += 1
-        body.push(syntax.Item.Child(syntax.Node { kind: "text", styles: [], text: out.text, has_text: true, args: [], body: [], at: n.at, id: b.ids }))
+        var own: List[syntax.Item] = []
+        for i in n.body {
+            match i {
+                Set(p) => {
+                    if p.name == "names-row" { own.push(syntax.Item.Set(syntax.Prop { name: "weight", vals: [syntax.Val.Word("semibold")], at: p.at, from: "names-row" })) }
+                    if p.name == "sort" and p.vals.len > 0 { let way = syntax.show(p.vals[0]); if way == "up" { out.text = [syntax.Part.Lit(syntax.plain(out.text) + " ↑")] } else if way == "down" { out.text = [syntax.Part.Lit(syntax.plain(out.text) + " ↓")] } }
+                }
+                _ => {}
+            }
+        }
+        body.push(syntax.Item.Child(syntax.Node { kind: "text", styles: [], text: out.text, has_text: true, args: [], body: own, at: n.at, id: b.ids }))
         out.text = []
     }
     for s in n.styles {
@@ -83,6 +97,7 @@ fn element(var b: Builder, n: syntax.Node, args: Map[Text, syntax.Val], slot: Li
     out.body = body
     return out
 }
+fn newer(var b: Builder, at: syntax.At, name: Text) { bad(var b, "version", at, "`{name}` came with USML 0.3, but this file says it is older", "change the first line to `usml 0.3`") }
 fn renamed(body: List[syntax.Item], from: Text) -> List[syntax.Item] = body.map(fn(i) {
     match i {
         Set(p) => { var q = p; q.from = from; return syntax.Item.Set(q) }
@@ -189,6 +204,7 @@ fn misplaced(parent: Text, k: Text) -> List[Text] {
     if parent == "table" { return if k == "head" or k == "line" { [] } else { ["a table holds `head` and `line`, not `{k}`", ""] } }
     if k == "head" or k == "line" { return ["`{k}` only works inside `table`", ""] }
     if parent == "head" or parent == "line" { return if k == "cell" { [] } else { ["`{parent}` holds cells, not `{k}`", "put it in one: cell \{ {k} ... \}"] } }
+    if k == "destination" and parent != "nav" { return ["`destination` only works inside `nav`", "for other links, use `link`"] }
     if k == "cell" { return ["`cell` only works inside `head` or `line`", ""] }
     return if catalog.is_container(parent) { [] } else { ["`{parent}` can't hold other elements", ""] }
 }

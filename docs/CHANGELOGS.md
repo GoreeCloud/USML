@@ -1,6 +1,22 @@
 # Changes
 
-Internal document revision: rev.2. External document version: 0.2.0. Last edited: 2026-12-23T01:21:54+00:00.
+Internal document revision: rev.3. External document version: 0.3.0. Last edited: 2026-12-23T01:48:13+00:00.
+
+## 0.3.0-dev.1, 2026-12-22
+
+Not released. Files that say `usml 0.1` or `usml 0.2` still work. Everything here was needed to describe the Overview, Tasks and Vault screens.
+
+- Added `select`, `checkbox`, `slider` and `destination`
+- Added `scroll`, `secret`, `font: mono`, `current`, `count`, `range`, `announce`, and `names-row` and `sort` for tables
+- Added icons on `text` and `field`, and `weight` on `button`
+- On a narrow screen, tables can name each row and keep the headings that sort. They also change shape before most cells break over several lines
+- A `select` can get as narrow as its longest word, and a `field` as narrow as 120 points
+- A button that shows only an icon is now a circle of 44 points. Before, it was 68.5 points wide
+- An icon that GC UI does not have is now an error. Before, nothing was drawn and nothing was said. `usml catalog` lists the icons
+- A message about an unknown accent now points at its line
+- Fixed badges that were hard to read on a chosen row
+- Fixed text that could be broken inside a word to avoid a short last line
+- Added three screens to the examples and the workspace, and a choice of page to the workspace
 
 ## 0.2.0-dev.1, 2026-12-22
 

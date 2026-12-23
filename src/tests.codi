@@ -7,6 +7,7 @@ use parser
 use png
 use raster
 use scene
+use svg
 use syntax
 use tidy
 
@@ -29,7 +30,7 @@ test "reading a file" {
     expect parser.parse("page \"x\" \{\}").issues[0].text == "the file does not say which USML it is written in"
     expect parser.parse("usml 0.1\npage \"x\" \{\n  size: 12px\n  ] \n  text \"a\n\}\n").issues.len == 3
     expect parser.parse("").issues.len == 1
-    expect parser.parse("usml 0.3\npage \"x\" \{\}").issues.len == 1
+    expect parser.parse("usml 0.9\npage \"x\" \{\}").issues.len == 1
 }
 test "mistakes are named, with a way out" {
     expect first("buton \"x\"") == "there is no element named `buton`" and hint("buton \"x\"") == "did you mean `button`?"
@@ -256,7 +257,10 @@ fn collisions(src: Text, width: Float, f: fonts.Fonts) -> Text {
         match o.kind {
             Words => {
                 let home = r.scene.spots.filter(fn(s) = s.id == o.node)
-                if home.len == 0 or o.x < home[0].x - 0.6 or o.x + o.w > home[0].x + home[0].w + 0.8 { return "at {syntax.number(width)}, \"{o.text}\" leaves its element" }
+                if not home.any(fn(s) = o.x >= s.x - 0.6 and o.x + o.w <= s.x + s.w + 0.8) { return "at {syntax.number(width)}, \"{o.text}\" leaves its element" }
+                // Words that have scrolled out of sight can't touch anything.
+                let c = r.scene.clips[o.clip]
+                if o.y - o.r * 0.7 >= c.y1 or o.y <= c.y0 { continue }
                 for p in seen { if o.x < p.x + p.w - 0.1 and p.x < o.x + o.w - 0.1 and o.y - o.r * 0.7 < p.y and p.y - p.r * 0.7 < o.y { return "at {syntax.number(width)}, \"{o.text}\" touches \"{p.text}\"" } }
                 seen.push(o)
             }
@@ -267,11 +271,107 @@ fn collisions(src: Text, width: Float, f: fonts.Fonts) -> Text {
 }
 test "no words leave their element or touch each other" uses fs.read {
     let f = fonts.load()
-    for name in ["hello", "home-server", "reader", "settings"] {
+    for name in ["hello", "home-server", "reader", "settings", "screens/overview", "screens/tasks", "screens/vault"] {
         let src = try read_file("examples/{name}.usml")
         for i in 0..65 {
             let found = collisions(src, 320.0 + 20.0 * to_float(i), f)
             if found != "" { fail "{name}: {found}" }
+        }
+    }
+}
+
+// What came with 0.3.
+fn new(src: Text, width: Float, height: Float) -> engine.Result = engine.run("usml 0.3\npage \"T\" \{\nlang: \"en\"\n{src}\n\}", engine.view(width, height), fonts.load())
+fn read(src: Text) -> Text { let r = new(src, 600.0, 100.0); return if r.issues.len > 0 { r.issues.map(fn(i) = i.text).join(" / ") } else { scene.outline(r.scene) } }
+test "older files are told which words are new" {
+    for w in ["select \"A\" \{ options: \"x\" \}", "checkbox \"A\"", "slider \"A\"", "text \"A\" \{ font: mono \}", "column \{ scroll: yes \}"] { expect notes(w).contains("version") }
+    expect parser.parse("usml 0.3\npage \"x\" \{\}").issues.len == 0
+}
+test "lists of choices, checkboxes and sliders" {
+    expect read("select \"List\" \{ options: \"Home\" \"Garden\"; value: \"Garden\"; action: move \}") == "page \"T\"\n  combo box \"List\" (\"Garden\", does move)"
+    expect read("select \"List\" \{ options: \"Home\"; value: \"Hom\"; action: a \}").contains("is not one of the options")
+    expect read("checkbox \"Numbers\" \{ on: yes; action: a \}") == "page \"T\"\n  checkbox \"Numbers\" (ticked, does a)"
+    expect read("checkbox \"\" \{ action: a \}") == "this checkbox has no name"
+    expect read("slider \"Length\" \{ range: 12 256; value: 26; action: a \}").contains("slider \"Length\" (26")
+    expect new("slider \"Length\" \{ range: 12 256; value: 300; action: a \}", 600.0, 100.0).issues.len > 0
+    expect new("slider \"Length\" \{ range: 9 3; action: a \}", 600.0, 100.0).issues.len > 0
+    // A list of choices gets as narrow as its longest word, and then uses more lines.
+    let two = new("row \{ gap: 10\n select \"A\" \{ id: a; options: \"Server upkeep\" \"Home\"; action: x; width: fill \}\n select \"B\" \{ options: \"High\" \"Low\"; action: x; width: fill \} \}", 250.0, 100.0)
+    expect two.issues.len == 0 and spot(two, "a").starts_with("0 0 120 ")
+}
+test "a secret is never given away" {
+    let r = new("field \"Password\" \{ secret: yes; value: \"hunter-two\" \}", 600.0, 100.0)
+    let short = new("field \"Password\" \{ secret: yes; value: \"x\" \}", 600.0, 100.0)
+    expect r.issues.len == 0 and scene.outline(r.scene).contains("text field \"Password\" (secret, hidden)")
+    expect not scene.outline(r.scene).contains("hunter") and not svg.write(r.scene, r.fonts, "T").contains("hunter")
+    for o in r.scene.ops { expect not o.text.contains("hunter") }
+    expect r.scene.ops.any(fn(o) = o.text == "••••••••••••")
+    // The picture is the same whatever the length.
+    expect raster.paint(r.scene, r.fonts, 1.0).px == raster.paint(short.scene, short.fonts, 1.0).px
+    // In a narrow field there are fewer dots, never a shortened row of them.
+    for o in new("field \"P\" \{ secret: yes; value: \"x\" \}", 120.0, 100.0).scene.ops { expect not o.text.contains("…") }
+}
+test "places to go" {
+    let bar = "nav \{ label: \"Views\"\n destination \"Inbox\" \{ id: d; icon: bell; count: 4; current: yes; to: \"inbox\" \} \}"
+    expect read(bar) == "page \"T\"\n  navigation \"Views\"\n    link \"Inbox\" (current, 4, to inbox)"
+    expect read("destination \"x\" \{ to: \"a\" \}") == "`destination` only works inside `nav`"
+    // The number is drawn in both shapes.
+    for flow in ["row", "column"] {
+        let r = new("nav \{ label: \"V\"\n destination \"Inbox\" \{ flow: {flow}; icon: bell; count: 4; to: \"i\" \} \}", 300.0, 100.0)
+        expect r.issues.len == 0 and r.scene.ops.any(fn(o) = o.text == "4")
+    }
+}
+test "parts that scroll" {
+    let tall = "column \{ id: c; height: 50; scroll: yes; fill: #ffffff\n column \{ height: 80; fill: #0000ff \}\n column \{ height: 40; fill: #ff0000 \} \}\ntext \"after\" \{ id: t \}"
+    let r = new(tall, 100.0, 200.0)
+    expect r.issues.len == 0 and spot(r, "c") == "0 0 100 50" and spot(r, "t").starts_with("0 50 ")
+    let m = raster.paint(r.scene, r.fonts, 1.0)
+    // Blue inside, and nothing of either color below the edge.
+    expect m.px[100 * 49 + 5] == 255
+    for y in 50..120 { expect m.px[100 * y + 95] != 255 and m.px[100 * y + 95] != 16711680 }
+    expect svg.write(r.scene, r.fonts, "T").contains("clipPath") and scene.outline(r.scene).contains("scrolls")
+    // One inside another is held by both.
+    let deep = new("column \{ height: 40; scroll: yes\n column \{ height: 60; scroll: yes\n column \{ height: 90; fill: #0000ff \} \} \}", 100.0, 200.0)
+    expect deep.scene.clips.len == 3 and deep.scene.clips[1].y1 == 40.0 and deep.scene.clips[2].y1 == 40.0
+    expect new("column \{ scroll: yes; text \"x\" \}", 100.0, 100.0).issues[0].code == "scroll"
+    // Filling the height of a page keeps the page as tall as the window.
+    let page = new("height: fill\ncolumn \{ id: c; height: fill; scroll: yes\n column \{ height: 900 \} \}\nrow \{ id: b; height: 50 \}", 100.0, 300.0)
+    expect page.issues.len == 0 and spot(page, "b") == "0 250 100 50" and page.scene.h == 300.0
+}
+test "tables on a phone" {
+    let t = "table \"T\" \{ head \{ cell \"Name\" \{ sort: up \}; cell \"Last push\" \{ sort: yes \} \}\n line \{ cell \"sample-drift-with-a-longer-name\" \{ names-row: yes \}; cell \"10 hours ago\" \} \}"
+    let says = scene.outline(new(t, 600.0, 100.0).scene)
+    expect says.contains("row header") and says.contains("sorted")
+    let r = new(t, 200.0, 100.0)
+    expect r.issues.filter(fn(i) = i.code == "overflow" or i.code == "cut").len == 0
+    // The headings that sort are still there, and the values end at the edge.
+    expect r.scene.ops.filter(fn(o) = o.text.starts_with("Name")).len == 1
+    for o in r.scene.ops { if o.text == "10 hours ago" { expect close(o.x + o.w, 200.0) or o.x + o.w > 199.0 } }
+}
+test "icons have to exist" {
+    expect new("icon \"Bell\" \{ name: bel \}", 100.0, 100.0).issues[0].help == "did you mean `bell`?"
+    expect new("button \"Go\" \{ icon: rocket; action: a \}", 100.0, 100.0).issues[0].text == "GC UI has no icon named `rocket`"
+    expect new("button \"Go\" \{ icon: none; action: a \}", 100.0, 100.0).issues.len == 0
+    // A button that shows only an icon is a circle, big enough to touch.
+    expect spot(new("row \{ button \"\" \{ id: b; icon: close; label: \"Close\"; action: a \} \}", 100.0, 100.0), "b") == "0 0 44 44"
+}
+test "words break where people expect" {
+    let f = fonts.load()
+    expect f.wrap("a-very-long-name", 0, 16.0, 70.0, 0).join("|") == "a-very-|long-|name" or f.wrap("a-very-long-name", 0, 16.0, 70.0, 0)[0].ends_with("-")
+    expect f.wrap("9-5", 0, 16.0, 200.0, 0).len == 1
+    // Every letter of the font for codes is as wide as the next.
+    expect f.width("iiii", 3, 16.0) == f.width("WWWW", 3, 16.0)
+}
+test "a badge reads as well on a chosen row" {
+    for tone in ["neutral", "accent", "positive", "warning", "negative"] {
+        for dark in [true, false] {
+            for accent in ["iris", "lagoon", "ember", "moss", "neutral"] {
+                var v = engine.view(300.0, 100.0)
+                v.dark = dark
+                v.accent = accent
+                let r = engine.run("usml 0.3\npage \"T\" \{ lang: \"en\"\n list \{ item \{ current: yes; badge \"High\" \{ tone: {tone} \} \} \} \}", v, fonts.load())
+                if r.issues.len > 0 { fail "{tone} {accent}: {r.issues[0].text}" }
+            }
         }
     }
 }

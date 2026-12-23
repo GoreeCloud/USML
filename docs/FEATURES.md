@@ -1,8 +1,8 @@
 # Features
 
-Internal document revision: rev.2. External document version: 0.2.0. Last edited: 2026-12-23T01:21:54+00:00.
+Internal document revision: rev.3. External document version: 0.3.0. Last edited: 2026-12-23T01:48:13+00:00.
 
-Evidence for everything in the first table: `tests/run.sh`, 37 checks, run on Linux x86-64 on 2026-12-22 with Codi 0.0.7.
+Evidence for everything in the first table: `tests/run.sh`, 50 checks, run on Linux x86-64 on 2026-12-22 with Codi 0.0.7.
 
 ## Working now
 
@@ -22,8 +22,17 @@ Evidence for everything in the first table: `tests/run.sh`, 37 checks, run on Li
 | **Every Width:** the exact widths at which something does not fit | `usml widths`, "Every Width finds the exact point" |
 | Painted words never leave their element or touch each other, at 65 widths of each example | "no words leave their element or touch each other" |
 | A formatter that keeps comments, lines up data, and never changes meaning | `usml format`, "the formatter" |
+| Lists of choices, checkboxes and sliders | "lists of choices, checkboxes and sliders" |
+| Navigation with icons, counts and the current place, at the side or along the bottom | "places to go" |
+| Parts that scroll, with nothing painted outside them, also in SVG | "parts that scroll" |
+| **Secrets stay secret:** the picture, the outline and SVG files never hold the value of a secret field, or its length | "a secret is never given away" |
+| Tables that keep their sorting and name each row on a phone | "tables on a phone" |
+| A second font for codes and commands | "words break where people expect" |
+| Unknown icons are errors | "icons have to exist" |
+| The real Overview screen, rebuilt from its source | `examples/screens/overview.usml` |
+| First designs for Tasks and Vault, which have no interface yet | `examples/screens/tasks.usml`, `examples/screens/vault.usml` |
 | A complete settings screen in the shape GoreeCloud apps share | `examples/settings.usml` |
-| 27 kinds of message, with suggestions for slips and for habits from CSS | `examples/mistakes.usml` |
+| 30 kinds of message, with suggestions for slips and for habits from CSS | `examples/mistakes.usml` |
 | Checks at three widths and in both themes with one command | `usml check` |
 | Where every value came from | `usml why` |
 | The page as assistive technology meets it | `usml outline`, `tests/home-server.outline` |
@@ -47,4 +56,4 @@ Evidence for everything in the first table: `tests/run.sh`, 37 checks, run on Li
 
 ## Planned
 
-Charts, packaged pictures, translations, right-to-left layout, text shaping for every script, state, Codi actions, text entry, scrolling, motion, language server, GPU drawing, and hosts for Android, Windows, macOS, iOS, TV and watch.
+Charts, packaged pictures, translations, right-to-left layout, text shaping for every script, state, Codi actions, text entry, scrolling by hand, motion, language server, GPU drawing, and hosts for Android, Windows, macOS, iOS, TV and watch.

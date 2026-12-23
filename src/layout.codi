@@ -8,6 +8,7 @@ use catalog
 use color
 use fonts
 use gcui
+use icondata
 use syntax
 
 pub enum Size { Auto, Fill, Hug, Points(Float), Share(Float) }
@@ -20,13 +21,14 @@ pub struct Look {
     pub size: Float, pub face: Int, pub lead: Float, pub lines: Int
     pub level: Int, pub label: Text, pub alt: Text, pub hint: Text, pub words: Text, pub value: Float
     pub icon: Text, pub on: Bool, pub disabled: Bool, pub decorative: Bool, pub action: Text, pub to: Text, pub lang: Text, pub name: Text, pub options: List[Text]
+    pub low: Float, pub high: Float, pub current: Bool, pub count: Int, pub secret: Bool, pub scroll: Bool, pub names_row: Bool, pub sort: Text, pub announce: Bool, pub after_head: Bool
 }
 // Some words of one style on one line of a text. `kid` says which part of the text they came from.
 pub struct Piece { pub text: Text, pub x: Float, pub line: Int, pub w: Float, pub face: Int, pub ink: Int, pub kid: Int }
 // A laid-out element. `x` and `y` count from its parent.
 pub struct Box {
     pub el: build.El, pub look: Look, pub x: Float, pub y: Float, pub w: Float, pub h: Float
-    pub ink: Int, pub behind: Int, pub around: Int, pub under: Int, pub lines: List[Text], pub pieces: List[Piece], pub kids: List[Box], pub offered: Float
+    pub ink: Int, pub behind: Int, pub around: Int, pub under: Int, pub lines: List[Text], pub pieces: List[Piece], pub kids: List[Box], pub offered: Float, pub full: Float
 }
 struct Ready { el: build.El, look: Look, offered: Float }
 pub struct Env { pub fonts: fonts.Fonts, pub file: syntax.File, pub dark: Bool, pub page_w: Float, pub page_h: Float, pub issues: List[syntax.Issue], pub work: Int }
@@ -106,6 +108,7 @@ fn defaults(e: Env, el: build.El, behind: Int) -> Look {
         fill: 0, ink: -1, stroke: 0.0, stroke_color: 0, radius: 0.0, shadow: 0,
         size: 16.0, face: 0, lead: 1.55, lines: 0, level: 2, label: "", alt: "", hint: "", words: "", value: 0.0,
         icon: "", on: false, disabled: false, decorative: false, action: "", to: "", lang: "", name: "", options: [],
+        low: 0.0, high: 100.0, current: false, count: -1, secret: false, scroll: false, names_row: false, sort: "", announce: false, after_head: false,
     }
     let c = fn(n: Text) = color.named(e.file, n, e.dark)
     match el.kind {
@@ -131,6 +134,8 @@ fn defaults(e: Env, el: build.El, behind: Int) -> Look {
             l.fill = c("accent")
             l.ink = c("on-accent")
             l.gap = 8.0
+            // Only an icon: a circle.
+            if el.text == "" { l.gap = 0.0; l.left = 11.75; l.right = 11.75 }
         }
         "badge" => {
             l.size = 13.0
@@ -146,8 +151,12 @@ fn defaults(e: Env, el: build.El, behind: Int) -> Look {
             l.gap = 6.0
         }
         "field" => { l.radius = gcui.radius("sm"); l.fill = c("surface"); l.stroke = 1.0; l.stroke_color = c("outline") }
+        "select" => { l.radius = gcui.radius("sm"); l.fill = c("surface"); l.stroke = 1.0; l.stroke_color = c("outline") }
+        "slider" => l.ink = c("accent")
+        "destination" => { l.flow = "row"; l.face = 1; l.left = 14.0; l.right = 14.0; l.gap = 12.0; l.radius = 9999.0; l.min_h = 44.0; l.min_w = 44.0 }
         "toggle" => {}
         "meter" => l.ink = c("accent")
+        "text" => l.gap = 8.0
         "divider" => { l.h = Size.Points(1.0); l.fill = c("outline-soft") }
         "image" => { l.fill = c("surface-tonal"); l.radius = gcui.radius("sm"); l.h = Size.Points(180.0); l.size = 14.0 }
         "icon" => { l.w = Size.Points(24.0); l.h = Size.Points(24.0) }
@@ -172,6 +181,14 @@ fn one_of(var e: Env, p: syntax.Prop, names: List[Text]) -> Text {
     bad(var e, "value", p.at, "`{p.name}` can't be {syntax.show(p.vals[0])}", if near == "" { "use {names.join(", ")}" } else { "did you mean `{near}`?" })
     return names[0]
 }
+fn glyph(var e: Env, p: syntax.Prop) -> Text {
+    let name = syntax.show(p.vals[0])
+    if name == "none" { return "" }
+    if "\n{icondata.ICONS}".contains("\n{name}:") { return name }
+    let near = syntax.nearest(name, icondata.ICONS.split("\n").map(fn(l) = l.split(":")[0]))
+    bad(var e, "icon", p.at, "GC UI has no icon named `{name}`", if near == "" { "`usml catalog` lists them all" } else { "did you mean `{near}`?" })
+    return ""
+}
 fn count(var e: Env, p: syntax.Prop, low: Int, high: Int) -> Int {
     match p.vals[0] { Num(n) => { let k = to_int(n); if to_float(k) == n and k >= low and k <= high { return k } }, _ => {} }
     bad(var e, "value", p.at, "`{p.name}` takes a whole number from {low} to {high}, not {syntax.show(p.vals[0])}", "")
@@ -190,9 +207,10 @@ fn look_of(var e: Env, el: build.El, behind: Int) -> Look {
             Some(r) => { if not catalog.fits(r, el.kind) { bad(var e, "property", p.at, "`{p.name}` has no effect on `{el.kind}`", "it works on {r.fits.split(",").join(", ").split("boxes").join("elements that hold others")}"); continue } }
         }
         if p.vals.len == 0 { continue }
-        if p.vals.len > 1 and not ["pad", "align", "place", "stroke", "columns", "options"].contains(p.name) { bad(var e, "value", p.at, "`{p.name}` takes one value", "") }
+        if p.vals.len > 1 and not ["pad", "align", "place", "stroke", "columns", "options", "range"].contains(p.name) { bad(var e, "value", p.at, "`{p.name}` takes one value", "") }
         apply(var e, el, var l, p, behind)
     }
+    for p in el.props { if p.name == "font" and p.vals.len > 0 { match p.vals[0] { Word(w) => { if w == "mono" { l.face = 3 } else if l.face == 3 { l.face = 0 } }, _ => {} } } }
     if l.disabled {
         l.fill = color.named(e.file, "surface-tonal", e.dark)
         l.ink = color.named(e.file, "text-soft", e.dark)
@@ -234,7 +252,10 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
             l.left = s[3]
         }
         "gap" => l.gap = length(var e, p, v)
-        "flow" => l.flow = one_of(var e, p, ["column", "row", "stack", "grid"])
+        "flow" => {
+            l.flow = one_of(var e, p, ["column", "row", "stack", "grid"])
+            if el.kind == "destination" and l.flow == "column" and l.left == 14.0 and l.right == 14.0 { l.left = 4.0; l.right = 4.0 }
+        }
         "align" => {
             l.spread = false
             for x in p.vals {
@@ -315,10 +336,30 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
         "disabled" => l.disabled = yes(var e, p)
         "on" => l.on = yes(var e, p)
         "action" => l.action = syntax.show(v)
-        "icon" => l.icon = syntax.show(v)
-        "name" => l.name = syntax.show(v)
+        "icon" => l.icon = glyph(var e, p)
+        "name" => l.name = glyph(var e, p)
         "id" => {}
+        "range" => {
+            if p.vals.len == 2 { match p.vals[0] { Num(x) => { match p.vals[1] { Num(y) => { if x < y { l.low = x; l.high = y; return } }, _ => {} } }, _ => {} } }
+            bad(var e, "value", p.at, "`range` takes the lowest and the highest value", "for example: range: 8 64")
+        }
+        "current" => {
+            l.current = yes(var e, p)
+            if l.current {
+                l.fill = color.named(e.file, "accent-soft", e.dark)
+                l.ink = color.named(e.file, "on-accent-soft", e.dark)
+                if el.kind == "item" and l.radius == 0.0 { l.radius = gcui.radius("sm") }
+            }
+        }
+        "count" => l.count = count(var e, p, 0, 99999)
+        "secret" => l.secret = yes(var e, p)
+        "font" => l.face = if one_of(var e, p, ["ui", "mono"]) == "mono" { 3 } else { 0 }
+        "scroll" => l.scroll = yes(var e, p)
+        "names-row" => l.names_row = yes(var e, p)
+        "sort" => l.sort = one_of(var e, p, ["up", "down", "yes"])
+        "announce" => l.announce = yes(var e, p)
         "value" => {
+            if el.kind == "slider" { match v { Num(n) => l.value = n, _ => bad(var e, "value", p.at, "a slider shows a number, not {syntax.show(v)}", "") }; return }
             if el.kind == "meter" {
                 match v { Num(n) => { if n >= 0.0 and n <= 100.0 { l.value = n; return } }, Pct(n) => { if n >= 0.0 and n <= 100.0 { l.value = n; return } }, _ => {} }
                 bad(var e, "value", p.at, "a meter shows 0 to 100, not {syntax.show(v)}", "")
@@ -336,7 +377,8 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
         "tone" => {
             let t = tone(e, one_of(var e, p, ["neutral", "accent", "positive", "warning", "negative"]))
             l.ink = t
-            if el.kind == "badge" { l.fill = soft(e, t, behind) }
+            // Mixed with the surface color, not with what is behind, so it reads as well on a selected row.
+            if el.kind == "badge" { l.fill = soft(e, t, color.named(e.file, "surface", e.dark)) }
         }
         _ => {}
     }
@@ -367,6 +409,8 @@ fn ready(var e: Env, n: syntax.Node, offered: Float, behind: Int) -> Ready {
 // ---- how wide things want to be ----
 
 fn shows_text(kind: Text) -> Bool = ["heading", "text", "link", "badge", "button"].contains(kind)
+// What a control shows beside its words.
+pub const TICK = 36.0
 fn icon_room(l: Look) -> Float = if l.icon == "" { 0.0 } else { l.size * 1.25 + l.gap }
 fn clamp_w(l: Look, w: Float) -> Float = more(l.min_w, if l.max_w >= 0.0 { less(w, l.max_w) } else { w })
 fn clamp_h(l: Look, h: Float) -> Float = more(l.min_h, if l.max_h >= 0.0 { less(h, l.max_h) } else { h })
@@ -398,8 +442,16 @@ fn wish(var e: Env, r: Ready, room: Float, tight: Bool) -> Float {
                 for o in l.options { most = more(most, e.fonts.width(o, 1, 15.0) + 32.0) }
                 w = if tight { most + 28.0 } else { most * to_float(l.options.len) + 6.0 }
             }
+            "select" => {
+                // Its value goes on to more lines when it has to, so it can get as narrow as its longest word.
+                w = if tight { 96.0 } else { 120.0 }
+                for o in l.options { w = more(w, (if tight { e.fonts.widest_word(o, 0, 16.0) } else { e.fonts.width(o, 0, 16.0) }) + 60.0) }
+            }
+            "checkbox" => w = if r.el.text == "" { 44.0 } else { TICK + if tight { e.fonts.widest_word(r.el.text, 0, 16.0) } else { e.fonts.width(r.el.text, 0, 16.0) + 0.5 } }
+            "slider" => w = 160.0
+            "destination" => { let own = e.fonts.width(r.el.text, 1, place_size(l)); w = if l.flow == "column" { more(own, 32.0) } else { own + (if l.icon == "" { 0.0 } else { 20.0 + l.gap }) + if l.count >= 0 { e.fonts.width("{l.count}", 0, 14.0) + 12.0 } else { 0.0 } } + 0.5 }
             "image" => w = 180.0
-            "field" => w = 200.0
+            "field" => w = if tight { 120.0 } else { 200.0 }
             "meter" => w = 120.0
             "toggle" => w = (if tight { e.fonts.widest_word(r.el.text, 0, 16.0) } else { e.fonts.width(r.el.text, 0, 16.0) + 0.5 }) + SWITCH
             "space" => w = 0.0
@@ -425,7 +477,7 @@ fn behind_of(e: Env, r: Ready) -> Int = if r.look.fill & 255 == 0 { color.named(
 // In a column most things take the full width. In a row they take what they need.
 fn fills(r: Ready, flow: Text) -> Bool = match r.look.w {
     Fill => true
-    Auto => if flow == "row" { ["field", "meter", "space"].contains(r.el.kind) } else { not ["button", "badge", "icon", "link", "image"].contains(r.el.kind) }
+    Auto => if flow == "row" { ["field", "meter", "space", "select", "slider"].contains(r.el.kind) } else { not ["button", "badge", "icon", "link", "image"].contains(r.el.kind) and not (r.el.kind == "checkbox" and r.el.text == "") }
     _ => false
 }
 fn width_in(var e: Env, r: Ready, room: Float, flow: Text) -> Float {
@@ -464,7 +516,7 @@ fn lay(var e: Env, r: Ready, w: Float, h: Float, ink: Int, under: Int) -> Box {
     let l = r.look
     let mine = if l.ink >= 0 { l.ink } else { ink }
     let behind = if l.fill & 255 == 0 { under } else { color.over(l.fill, under) }
-    var b = Box { el: r.el, look: l, x: 0.0, y: 0.0, w: w, h: 0.0, ink: mine, behind: behind, around: ink, under: under, lines: [], pieces: [], kids: [], offered: r.offered }
+    var b = Box { el: r.el, look: l, x: 0.0, y: 0.0, w: w, h: 0.0, ink: mine, behind: behind, around: ink, under: under, lines: [], pieces: [], kids: [], offered: r.offered, full: 0.0 }
     e.work += 1
     if e.work > MOST { bad(var e, "size", none_at_top(), "this page takes too long to lay out", "nest fewer grids and `height: fill` parts inside each other"); return b }
     let inner = more(0.0, w - l.left - l.right)
@@ -482,7 +534,18 @@ fn lay(var e: Env, r: Ready, w: Float, h: Float, ink: Int, under: Int) -> Box {
         }
     } else {
         match r.el.kind {
-            "field" => tall = 66.0
+            "field" => tall = if r.el.text == "" { 44.0 } else { 66.0 }
+            "select" => {
+                // What was chosen is shown whole, on more lines if it has to be.
+                b.lines = e.fonts.settle(if l.words == "" { "Choose" } else { l.words }, 0, 16.0, more(1.0, inner - 52.0), false)
+                tall = (if r.el.text == "" { 0.0 } else { 22.0 }) + 44.0 + 24.0 * to_float(b.lines.len - 1)
+            }
+            "slider" => tall = 52.0
+            "destination" => { tall = if l.flow == "column" { 54.0 } else { 44.0 }; if place_width(var e, r) > w + 0.75 { cut(var e, r.el, r.el.text) } }
+            "checkbox" => {
+                if r.el.text != "" { b.lines = e.fonts.settle(r.el.text, 0, 16.0, more(1.0, inner - TICK), false); if inner - TICK < e.fonts.widest_word(r.el.text, 0, 16.0) - 0.6 { cut(var e, r.el, r.el.text) } }
+                tall = more(gcui.CONTROL, to_float(b.lines.len) * 24.0 + 12.0)
+            }
             "choice" => tall = (if r.el.text == "" { 0.0 } else { 22.0 }) + if side_by_side(e, l, inner) { gcui.CONTROL } else { gcui.CONTROL * to_float(l.options.len) }
             "toggle" => {
                 // The label goes on to more lines before it would ever reach the switch.
@@ -507,10 +570,14 @@ fn lay(var e: Env, r: Ready, w: Float, h: Float, ink: Int, under: Int) -> Box {
         }
     }
     check_labels(var e, r, inner)
+    b.full = tall + l.top + l.bottom
+    // A part that scrolls can be short. It asks for a little, and `height: fill` gives it the rest.
+    if l.scroll and h < 0.0 and wants_height(l) { b.h = clamp_h(l, less(b.full, 160.0)); return b }
+    if l.scroll and h < 0.0 { warn(var e, "scroll", r.el.at, "this `{r.el.kind}` never scrolls, because nothing limits its height", "add height: fill, or a height in points") }
     b.h = if h >= 0.0 { h } else { clamp_h(l, tall + l.top + l.bottom) }
     // A minimum height can leave space that `fill` and `align` should use.
     if h < 0.0 and b.h > tall + l.top + l.bottom + 0.01 and catalog.is_container(r.el.kind) and r.el.kids.len > 0 { return lay(var e, r, w, b.h, ink, under) }
-    if h >= 0.0 and tall + l.top + l.bottom > h + 0.5 { warn(var e, "overflow", r.el.at, "at {syntax.number(e.page_w)} points wide, the content of this `{r.el.kind}` is {syntax.number(tall + l.top + l.bottom - h)} points too tall for it", "use min-height in place of height, or leave the height out") }
+    if h >= 0.0 and not l.scroll and tall + l.top + l.bottom > h + 0.5 { warn(var e, "overflow", r.el.at, "at {syntax.number(e.page_w)} points wide, the content of this `{r.el.kind}` is {syntax.number(tall + l.top + l.bottom - h)} points too tall for it", "use min-height in place of height, or leave the height out") }
     return b
 }
 fn lines(var e: Env, var b: Box, r: Ready, inner: Float) -> Float {
@@ -531,7 +598,7 @@ fn runs(var e: Env, r: Ready, room: Float, ink: Int) -> List[Piece] {
         let k = ready(var e, r.el.kids[i], room, 0)
         var heavy = k.look.face > 0 or l.face > 0
         for p in k.el.props { if p.name == "weight" { heavy = k.look.face > 0 } }
-        let face = if not heavy { 0 } else if l.size >= 28.0 { 2 } else { 1 }
+        let face = if k.look.face == 3 or (l.face == 3 and k.el.kind == "words") { 3 } else if not heavy { 0 } else if l.size >= 28.0 { 2 } else { 1 }
         out.push(Piece { text: k.el.text, x: 0.0, line: 0, w: e.fonts.width(k.el.text, face, l.size), face: face, ink: if k.look.ink >= 0 { k.look.ink } else { ink }, kid: i })
     }
     return out
@@ -598,6 +665,7 @@ pub fn side_by_side(e: Env, l: Look, w: Float) -> Bool {
     return l.options.all(fn(o) = e.fonts.width(o, 1, 15.0) + 20.0 <= each)
 }
 const COLUMN_GAP = 20.0
+const CROWDED = 1.6
 // Columns are as wide as what is in them. A table that still does not fit becomes labelled lines, one block for each row.
 fn table(var e: Env, var b: Box, rows: List[Ready], inner: Float) -> Float {
     var cells: List[List[Ready]] = []
@@ -620,7 +688,8 @@ fn table(var e: Env, var b: Box, rows: List[Ready], inner: Float) -> Float {
     for i in 0..rows.len { if cells[i].len != low.len { warn(var e, "table", rows[i].el.at, "this row has {cells[i].len} cells, but the table has {low.len} columns", "") } }
     let space = inner - COLUMN_GAP * to_float(if low.len > 0 { low.len - 1 } else { 0 })
     var y = 0.0
-    if sum(low) > space { return labelled(var e, var b, rows, cells, heads, inner) }
+    // Cells that would have to break over and over are as hard to read as cells that do not fit.
+    if sum(low) > space or sum(high) > space * CROWDED { return labelled(var e, var b, rows, cells, heads, inner) }
     var w: List[Float] = []
     let most = sum(high)
     let least = sum(low)
@@ -638,27 +707,72 @@ fn table(var e: Env, var b: Box, rows: List[Ready], inner: Float) -> Float {
         line.x = b.look.left
         line.y = b.look.top + y
         line.h = tall
+        line.look.after_head = i > 0 and rows[i - 1].el.kind == "head"
         y += tall
         b.kids.push(line)
     }
     return y
 }
-fn empty_box(r: Ready, w: Float, parent: Box) -> Box = Box { el: r.el, look: r.look, x: 0.0, y: 0.0, w: w, h: 0.0, ink: parent.ink, behind: parent.behind, around: parent.ink, under: parent.behind, lines: [], pieces: [], kids: [], offered: w }
+fn empty_box(r: Ready, w: Float, parent: Box) -> Box = Box { el: r.el, look: r.look, x: 0.0, y: 0.0, w: w, h: 0.0, ink: parent.ink, behind: parent.behind, around: parent.ink, under: parent.behind, lines: [], pieces: [], kids: [], offered: w, full: 0.0 }
 fn labelled(var e: Env, var b: Box, rows: List[Ready], cells: List[List[Ready]], heads: List[syntax.Node], inner: Float) -> Float {
     var side = 0.0
     for h in heads { let k = ready(var e, h, inner, b.behind); side = more(side, wish(var e, k, inner, false)) }
-    side = less(side, inner * 0.4)
+    let titled = cells.any(fn(row) = row.any(fn(c) = c.look.names_row))
+    var most = inner * 0.4
+    if titled {
+        // Values end at the edge, so labels can have all the room that the longest value leaves.
+        var widest = 0.0
+        for i in 0..rows.len { if rows[i].el.kind != "head" { for c in cells[i] { if not c.look.names_row { widest = more(widest, wish(var e, c, inner, false)) } } } }
+        most = more(most, inner - COLUMN_GAP - widest)
+    }
+    side = less(side, most)
     let from = if heads.len > 0 { side + COLUMN_GAP } else { 0.0 }
     var y = 0.0
     for i in 0..rows.len {
-        if rows[i].el.kind == "head" { continue }
+        if rows[i].el.kind == "head" {
+            // Headings that sort are controls, so they stay, one after the other.
+            if not cells[i].any(fn(c) = c.look.sort != "") { continue }
+            var head = empty_box(rows[i], inner, b)
+            var x = 0.0
+            var down = 0.0
+            for c in cells[i] {
+                var cell = c
+                cell.look.top = 10.0
+                cell.look.bottom = 10.0
+                let w = less(wish(var e, cell, inner, false), inner)
+                var box = lay(var e, cell, w, -1.0, b.ink, b.behind)
+                if x > 0.0 and x + w > inner { x = 0.0; down += box.h }
+                box.x = x
+                box.y = down
+                x += w + 16.0
+                head.h = down + box.h
+                head.kids.push(box)
+            }
+            head.x = b.look.left
+            head.y = b.look.top
+            y += head.h
+            b.kids.push(head)
+            continue
+        }
         var line = empty_box(rows[i], inner, b)
+        line.look.after_head = i > 0 and rows[i - 1].el.kind == "head"
         var at = 10.0
+        let named = cells[i].any(fn(c) = c.look.names_row)
         for c in 0..cells[i].len {
             var cell = cells[i][c]
+            // The cell that names the row stands above the others, and their values line up at the end.
+            if named and cell.look.names_row {
+                cell.look.top = 2.0
+                cell.look.bottom = 2.0
+                var title = lay(var e, cell, inner, -1.0, b.ink, b.behind)
+                title.y = at
+                line.kids.push(title)
+                at += title.h
+                continue
+            }
             cell.look.top = 4.0
             cell.look.bottom = 4.0
-            cell.look.ax = "start"
+            cell.look.ax = if named { "end" } else { "start" }
             var box = lay(var e, cell, more(1.0, inner - from), -1.0, b.ink, b.behind)
             box.x = from
             box.y = at
@@ -684,12 +798,19 @@ fn labelled(var e: Env, var b: Box, rows: List[Ready], cells: List[List[Ready]],
 pub const SWITCH = 68.0
 // Text that is shortened or runs out of its element is lost to the reader, so it counts as not fitting.
 fn cut(var e: Env, el: build.El, text: Text) { warn(var e, "cut", el.at, "at {syntax.number(e.page_w)} points wide, \"{text}\" does not fit in this `{el.kind}`", "give it more room, or use fewer words") }
+fn place_size(l: Look) -> Float = if l.flow == "column" { 13.0 } else { 16.0 }
+fn place_width(var e: Env, r: Ready) -> Float { var q = r; q.look.w = Size.Hug; q.look.max_w = -1.0; return wish(var e, q, 100000.0, false) }
 fn check_labels(var e: Env, r: Ready, w: Float) {
     let l = r.look
     let k = r.el.kind
+    if k == "slider" { if e.fonts.width(r.el.text, 0, 14.0) > w - 60.0 { cut(var e, r.el, r.el.text) } }
+    if k == "select" {
+        if e.fonts.width(r.el.text, 1, 13.0) > w + 0.75 { cut(var e, r.el, r.el.text) }
+        if e.fonts.widest_word(l.words, 0, 16.0) > w - 52.0 + 0.75 { cut(var e, r.el, l.words) }
+    }
     if k == "field" {
         if e.fonts.width(r.el.text, 1, 13.0) > w + 0.75 { cut(var e, r.el, r.el.text) }
-        if l.words == "" and e.fonts.width(l.hint, 0, 16.0) > w - 28.0 + 0.75 { cut(var e, r.el, l.hint) }
+        if l.words == "" and e.fonts.width(l.hint, 0, 16.0) > w - 28.0 - (if l.icon == "" { 0.0 } else { 28.0 }) + 0.75 { cut(var e, r.el, l.hint) }
     } else if k == "meter" { if e.fonts.width(r.el.text, 0, 14.0) > w - e.fonts.width("{syntax.number(l.value)}%", 1, 14.0) - 12.0 + 0.75 { cut(var e, r.el, r.el.text) } } else if k == "choice" {
         if e.fonts.width(r.el.text, 1, 13.0) > w + 0.75 { cut(var e, r.el, r.el.text) }
         if not side_by_side(e, l, w) { for o in l.options { if e.fonts.width(o, 0, 16.0) > w - 34.0 + 0.75 { cut(var e, r.el, o); break } } }

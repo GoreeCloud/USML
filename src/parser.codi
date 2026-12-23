@@ -52,15 +52,15 @@ fn capital(w: Text) -> Bool = w.len > 0 and w.byte(0) >= 65 and w.byte(0) <= 90
 pub fn parse(src: Text) -> Parsed {
     let l = lexer.read(src)
     var p = Parser { t: l.tokens, i: 0, issues: l.issues, ids: 0, depth: 0, newer: false }
-    var f = syntax.File { accent: "neutral", colors: [], styles: [], components: [], data: [], pages: [] }
+    var f = syntax.File { version: 0.1, accent: "neutral", accent_at: syntax.none_at(), colors: [], styles: [], components: [], data: [], pages: [] }
     blank(var p)
     if word(p) == "usml" {
         next(var p)
         match p.t[p.i].tok {
-            Number(n) => { p.newer = n == 0.2; if n != 0.1 and n != 0.2 { bad(var p, "this compiler reads USML 0.1 and 0.2, but the file asks for {syntax.number(n)}", "change the first line to `usml 0.2`") }; next(var p) }
-            _ => bad(var p, "expected a version after `usml`", "the first line is `usml 0.2`")
+            Number(n) => { p.newer = n >= 0.2; f.version = n; if n != 0.1 and n != 0.2 and n != 0.3 { bad(var p, "this compiler reads USML 0.1 to 0.3, but the file asks for {syntax.number(n)}", "change the first line to `usml 0.3`") }; next(var p) }
+            _ => bad(var p, "expected a version after `usml`", "the first line is `usml 0.3`")
         }
-    } else { bad(var p, "the file does not say which USML it is written in", "start it with `usml 0.2`") }
+    } else { bad(var p, "the file does not say which USML it is written in", "start it with `usml 0.3`") }
     while true {
         blank(var p)
         if ended(p) { break }
@@ -95,6 +95,7 @@ fn theme(var p: Parser, var f: syntax.File) {
         let light = value(var p)
         if name == "accent" {
             f.accent = match light { Word(w) => w, Hex(h) => syntax.hex(h), _ => { bad(var p, "an accent is a name or a color", "neutral, iris, lagoon, ember, moss, or a color such as #b13571"); "neutral" } }
+            f.accent_at = where
             continue
         }
         var dark = light

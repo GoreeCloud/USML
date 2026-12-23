@@ -6,6 +6,7 @@ use syntax
 
 fn n(v: Float) -> Text = syntax.number(v)
 fn paint(c: Int) -> Text = "{syntax.hex(c - (c & 255) + 255)}\"{if c & 255 == 255 { "" } else { " fill-opacity=\"{n(to_float(c & 255) / 255.0)}\"" }}"
+fn more(a: Float, b: Float) -> Float = if a > b { a } else { b }
 fn less(a: Float, b: Float) -> Float = if a < b { a } else { b }
 fn safe(t: Text) -> Text = t.split("&").join("&amp;").split("<").join("&lt;").split("\"").join("&quot;")
 
@@ -13,8 +14,10 @@ pub fn write(s: scene.Scene, f: fonts.Fonts, title: Text) -> Text {
     var out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{n(s.w)}\" height=\"{n(s.h)}\" viewBox=\"0 0 {n(s.w)} {n(s.h)}\" role=\"img\"><title>{safe(title)}</title>\n"
     out += "<defs>"
     for l in 1..5 { out += "<filter id=\"e{l}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"{[6, 16, 28, 36][l - 1]}\"/></filter>" }
+    for i in 1..s.clips.len { let c = s.clips[i]; out += "<clipPath id=\"c{i}\"><rect x=\"{n(c.x0)}\" y=\"{n(c.y0)}\" width=\"{n(more(0.0, c.x1 - c.x0))}\" height=\"{n(more(0.0, c.y1 - c.y0))}\"/></clipPath>" }
     out += "</defs>\n"
     for o in s.ops {
+        if o.clip > 0 { out += "<g clip-path=\"url(#c{o.clip})\">" }
         let r = less(o.r, less(o.w, o.h) / 2.0)
         match o.kind {
             Panel => out += "<rect x=\"{n(o.x)}\" y=\"{n(o.y)}\" width=\"{n(o.w)}\" height=\"{n(o.h)}\" rx=\"{n(r)}\" fill=\"{paint(o.color)}/>\n"
@@ -49,6 +52,7 @@ pub fn write(s: scene.Scene, f: fonts.Fonts, title: Text) -> Text {
                 out += "<path transform=\"translate({n(o.x)} {n(o.y)}) scale({n(o.w / 24.0)})\" d=\"{d}\" fill=\"none\" stroke=\"{syntax.hex(o.color)}\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n"
             }
         }
+        if o.clip > 0 { out += "</g>\n" }
     }
     return out + "</svg>\n"
 }

@@ -1,6 +1,6 @@
 # Competitive objectives
 
-Internal document revision: rev.2. External document version: 0.2.0. Last edited: 2026-12-23T01:21:54+00:00.
+Internal document revision: rev.3. External document version: 0.3.0. Last edited: 2026-12-23T01:48:13+00:00.
 
 What people say is wrong with today's options, and what USML has to do about it. "Done" means the test suite covers it.
 
@@ -8,7 +8,7 @@ What people say is wrong with today's options, and what USML has to do about it.
 | --- | --- | --- | --- |
 | Making things fill the available height is the hardest part of sizing in CSS | [State of CSS 2026, read by Patrick Brosset](https://patrickbrosset.com/articles/2026-08-07-state-of-css-2026/) | `height: fill` works at any depth | Done |
 | Choosing between Grid and Flexbox is confusing, and alignment is hard to remember | Same | One `flow` property, and one `align` that names places on the screen | Done |
-| Too many layout systems, properties and units | Same | One layout model, 40 properties, three units | Done |
+| Too many layout systems, properties and units | Same | One layout model, 49 properties, three units | Done |
 | Contrast has to be checked by hand and breaks when colors change | Same | Contrast is a compile error, and fills choose their ink | Done |
 | Light and dark themes are hard | Same | Every theme color has both values, and both are checked | Done |
 | Browsers behave differently, the largest complaint overall | Same | One engine and one font, with identical pixels in the tests | Done for native and web |

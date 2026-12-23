@@ -9,31 +9,33 @@ use syntax
 pub enum Paint { Panel, Ring, Shadow, Words, Icon }
 // One thing to paint, in points from the top left of the page. For Words, `y` is the baseline and `r` the text size.
 pub struct Op {
-    pub kind: Paint, pub x: Float, pub y: Float, pub w: Float, pub h: Float, pub r: Float, pub color: Int, pub width: Float, pub text: Text, pub face: Int, pub node: Int
+    pub kind: Paint, pub x: Float, pub y: Float, pub w: Float, pub h: Float, pub r: Float, pub color: Int, pub width: Float, pub text: Text, pub face: Int, pub node: Int, pub clip: Int
 }
 // An element as people using assistive technology meet it.
 pub struct Spot {
     pub id: Int, pub depth: Int, pub kind: Text, pub role: Text, pub name: Text, pub state: Text, pub at: syntax.At, pub x: Float, pub y: Float, pub w: Float, pub h: Float, pub props: List[syntax.Prop], pub offered: Float
 }
-pub struct Scene { pub ops: List[Op], pub spots: List[Spot], pub w: Float, pub h: Float }
+// Things inside a part that scrolls are only painted within it. Clip 0 is the whole page.
+pub struct Clip { pub x0: Float, pub y0: Float, pub x1: Float, pub y1: Float }
+pub struct Scene { pub ops: List[Op], pub clips: List[Clip], pub spots: List[Spot], pub w: Float, pub h: Float }
 
-struct Walk { ops: List[Op], spots: List[Spot], level: Int, depth: Int, ids: Map[Text, Int], head: Bool }
+struct Walk { ops: List[Op], spots: List[Spot], level: Int, depth: Int, ids: Map[Text, Int], head: Bool, clip: Int, clips: List[Clip] }
 
 pub fn of(var e: layout.Env, root: layout.Box) -> Scene {
-    var w = Walk { ops: [], spots: [], level: 0, depth: 0, ids: Map.new(), head: false }
+    var w = Walk { ops: [], spots: [], level: 0, depth: 0, ids: Map.new(), head: false, clip: 0, clips: [Clip { x0: 0.0, y0: 0.0, x1: root.w, y1: root.h }] }
     visit(var e, var w, root, 0.0, 0.0)
-    return Scene { ops: w.ops, spots: w.spots, w: root.w, h: root.h }
+    return Scene { ops: w.ops, clips: w.clips, spots: w.spots, w: root.w, h: root.h }
 }
 fn op(var w: Walk, b: layout.Box, kind: Paint, x: Float, y: Float, wide: Float, high: Float, r: Float, c: Int) {
     if c & 255 == 0 { return }
-    w.ops.push(Op { kind: kind, x: x, y: y, w: wide, h: high, r: r, color: c, width: 0.0, text: "", face: 0, node: b.el.id })
+    w.ops.push(Op { kind: kind, x: x, y: y, w: wide, h: high, r: r, color: c, width: 0.0, text: "", face: 0, node: b.el.id, clip: w.clip })
 }
 fn words(var e: layout.Env, var w: Walk, b: layout.Box, t: Text, x: Float, top: Float, face: Int, size: Float, lead: Float, c: Int, under: Int) {
     if t == "" { return }
     // Inter reaches 0.969 above the baseline and 0.241 below it.
     let base = top + (size * lead - 1.21 * size) / 2.0 + 0.969 * size
-    w.ops.push(Op { kind: Paint.Words, x: x, y: base, w: e.fonts.width(t, face, size), h: size * lead, r: size, color: c, width: 0.0, text: t, face: face, node: b.el.id })
-    for code in fonts.codes(t) { if not e.fonts.has(code) { syntax.note(var e.issues, "warning", "glyph", b.el.at, "the built-in font can't draw one of the characters in this text", "0.1 covers Latin letters and common symbols; more scripts are on the roadmap"); break } }
+    w.ops.push(Op { kind: Paint.Words, x: x, y: base, w: e.fonts.width(t, face, size), h: size * lead, r: size, color: c, width: 0.0, text: t, face: face, node: b.el.id, clip: w.clip })
+    for code in fonts.codes(t) { if not e.fonts.has(face, code) { syntax.note(var e.issues, "warning", "glyph", b.el.at, "the built-in font can't draw one of the characters in this text", "0.1 covers Latin letters and common symbols; more scripts are on the roadmap"); break } }
     if b.look.disabled { return }
     let ratio = color.contrast(c, under)
     let large = size >= 24.0 or (size >= 18.66 and face > 0)
@@ -41,7 +43,7 @@ fn words(var e: layout.Env, var w: Walk, b: layout.Box, t: Text, x: Float, top: 
     if ratio < least { syntax.note(var e.issues, "error", "contrast", b.el.at, "this text has a contrast of {syntax.number(ratio)} to 1 in the {if e.dark { "dark" } else { "light" }} theme, and needs {syntax.number(least)}", "{syntax.hex(c)} on {syntax.hex(under)}. Leave out `color` and the matching ink is used") }
 }
 fn icon(var e: layout.Env, var w: Walk, b: layout.Box, name: Text, x: Float, y: Float, size: Float, c: Int) {
-    w.ops.push(Op { kind: Paint.Icon, x: x, y: y, w: size, h: size, r: size, color: c, width: size * 0.075, text: name, face: 0, node: b.el.id })
+    w.ops.push(Op { kind: Paint.Icon, x: x, y: y, w: size, h: size, r: size, color: c, width: size * 0.075, text: name, face: 0, node: b.el.id, clip: w.clip })
 }
 fn role(kind: Text, label: Text) -> Text = match kind {
     "nav" => "navigation"
@@ -60,6 +62,8 @@ fn role(kind: Text, label: Text) -> Text = match kind {
     "head" => "row"
     "line" => "row"
     "choice" => "radio group"
+    "select" => "combo box"
+    "destination" => "link"
     "divider" => ""
     "space" => ""
     _ => kind
@@ -73,11 +77,12 @@ fn check(var e: layout.Env, var w: Walk, b: layout.Box, name: Text) {
         if l.lang == "" { syntax.note(var e.issues, "warning", "lang", at, "this page does not say which language it is in", "add lang: \"en\", so screen readers pronounce it properly") }
     }
     if k == "image" and l.alt == "" and not l.decorative { syntax.note(var e.issues, "error", "alt", at, "this image says nothing to people who can't see it", "add alt: \"what it shows\", or decorative: yes") }
-    if ["button", "link", "field", "toggle", "meter", "choice", "table"].contains(k) and name == "" { syntax.note(var e.issues, "error", "name", at, "this {k} has no name", if k == "button" { "a button that shows only an icon needs label: \"what it does\"" } else { "write its name after `{k}`, or add label: \"...\"" }) }
-    if ["button", "field", "toggle", "choice"].contains(k) and (b.h < gcui.TOUCH or b.w < gcui.TOUCH) { syntax.note(var e.issues, "warning", "target", at, "this {k} is {syntax.number(b.w)} by {syntax.number(b.h)} points, too small to touch reliably", "make it at least 44 by 44") }
+    if ["button", "link", "field", "toggle", "meter", "choice", "table", "select", "checkbox", "slider", "destination"].contains(k) and name == "" { syntax.note(var e.issues, "error", "name", at, "this {k} has no name", if k == "button" { "a button that shows only an icon needs label: \"what it does\"" } else { "write its name after `{k}`, or add label: \"...\"" }) }
+    if ["button", "field", "toggle", "choice", "select", "checkbox", "slider", "destination"].contains(k) and (b.h < gcui.TOUCH or b.w < gcui.TOUCH) { syntax.note(var e.issues, "warning", "target", at, "this {k} is {syntax.number(b.w)} by {syntax.number(b.h)} points, too small to touch reliably", "make it at least 44 by 44") }
     if k == "button" and l.action == "" { syntax.note(var e.issues, "warning", "action", at, "this button does nothing", "add action: name-of-the-action") }
-    if k == "link" and l.to == "" { syntax.note(var e.issues, "warning", "action", at, "this link leads nowhere", "add to: \"...\"") }
-    if k == "choice" {
+    if (k == "link" or k == "destination") and l.to == "" { syntax.note(var e.issues, "warning", "action", at, "this link leads nowhere", "add to: \"...\"") }
+    if k == "slider" and (l.value < l.low or l.value > l.high) { syntax.note(var e.issues, "error", "value", at, "{syntax.number(l.value)} is outside the range of this slider", "it goes from {syntax.number(l.low)} to {syntax.number(l.high)}") }
+    if k == "choice" or k == "select" {
         if l.options.len == 0 { syntax.note(var e.issues, "error", "value", at, "this choice has nothing to choose from", "add options: \"One\" \"Two\"") } else if l.words != "" and not l.options.contains(l.words) { syntax.note(var e.issues, "error", "value", at, "`{l.words}` is not one of the options", "") }
     }
     if k == "heading" {
@@ -100,7 +105,14 @@ fn state(b: layout.Box) -> Text {
     if b.el.kind == "heading" { out.push("level {l.level}") }
     if b.el.kind == "toggle" { out.push(if l.on { "on" } else { "off" }) }
     if b.el.kind == "meter" { out.push("{syntax.number(l.value)}%") }
-    if b.el.kind == "choice" { for o in l.options { out.push(if o == l.words { "{o} chosen" } else { o }) } } else if l.words != "" { out.push("\"{l.words}\"") }
+    if b.el.kind == "choice" { for o in l.options { out.push(if o == l.words { "{o} chosen" } else { o }) } } else if l.secret { out.push(if l.words == "" { "secret, empty" } else { "secret, hidden" }) } else if l.words != "" { out.push("\"{l.words}\"") }
+    if b.el.kind == "checkbox" { out.push(if l.on { "ticked" } else { "not ticked" }) }
+    if b.el.kind == "slider" { out.push("{syntax.number(l.value)}, from {syntax.number(l.low)} to {syntax.number(l.high)}") }
+    if l.current { out.push("current") }
+    if l.count >= 0 { out.push("{l.count}") }
+    if l.sort == "yes" { out.push("can be sorted") } else if l.sort != "" { out.push("sorted {l.sort}") }
+    if l.announce { out.push("read out when it changes") }
+    if l.scroll and b.full > b.h + 0.5 { out.push("scrolls") }
     if l.disabled { out.push("disabled") }
     if l.action != "" { out.push("does {l.action}") }
     if l.to != "" { out.push("to {l.to}") }
@@ -112,17 +124,21 @@ fn visit(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float)
     let y = top + b.y
     let name = if l.label != "" { l.label } else if b.el.text != "" { b.el.text } else if b.pieces.len > 0 or b.el.kind == "text" { b.el.kids.map(fn(k) = syntax.plain(k.text)).join("") } else { l.alt }
     check(var e, var w, b, name)
-    let r = if b.el.kind == "cell" and w.head { "column header" } else { role(b.el.kind, l.label) }
+    let r = if b.el.kind == "cell" and w.head { "column header" } else if b.el.kind == "cell" and l.names_row { "row header" } else if l.scroll and b.full > b.h + 0.5 and role(b.el.kind, l.label) == "" { "group" } else { role(b.el.kind, l.label) }
     let shown = r != "" and not l.decorative
     w.spots.push(Spot { id: b.el.id, depth: w.depth, kind: b.el.kind, role: if shown { r } else { "" }, name: name, state: state(b), at: b.el.at, x: x, y: y, w: b.w, h: b.h, props: b.el.props, offered: b.offered })
     if l.shadow > 0 {
-        w.ops.push(Op { kind: Paint.Shadow, x: x, y: y, w: b.w, h: b.h, r: l.radius, color: 0, width: to_float(l.shadow), text: "", face: 0, node: b.el.id })
+        w.ops.push(Op { kind: Paint.Shadow, x: x, y: y, w: b.w, h: b.h, r: l.radius, color: 0, width: to_float(l.shadow), text: "", face: 0, node: b.el.id, clip: w.clip })
     }
     match b.el.kind {
         "field" => field(var e, var w, b, x, y)
         "toggle" => toggle(var e, var w, b, x, y)
         "choice" => choice(var e, var w, b, x, y)
-        "line" => { if b.y > 0.0 { op(var w, b, Paint.Panel, x, y, b.w, 1.0, 0.0, color.named(e.file, "outline-soft", e.dark)) } }
+        "line" => { if b.y > 0.0 { op(var w, b, Paint.Panel, x, y, b.w, 1.0, 0.0, color.named(e.file, if l.after_head { "outline" } else { "outline-soft" }, e.dark)) } }
+        "select" => select(var e, var w, b, x, y)
+        "checkbox" => checkbox(var e, var w, b, x, y)
+        "slider" => slider(var e, var w, b, x, y)
+        "destination" => destination(var e, var w, b, x, y)
         "meter" => meter(var e, var w, b, x, y)
         "icon" => icon(var e, var w, b, l.name, x, y, less(b.w, b.h), b.ink)
         _ => {
@@ -133,7 +149,17 @@ fn visit(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float)
     }
     if shown { w.depth += 1 }
     if b.el.kind == "head" { w.head = true }
+    let outer = w.clip
+    let scrolls = l.scroll and b.full > b.h + 0.5
+    if scrolls {
+        let o = w.clips[outer]
+        w.clips.push(Clip { x0: more(o.x0, x), y0: more(o.y0, y), x1: less(o.x1, x + b.w), y1: less(o.y1, y + b.h) })
+        w.clip = w.clips.len - 1
+    }
     for k in b.kids { visit(var e, var w, k, x, y) }
+    // A sign that there is more, as long as the share that shows.
+    if scrolls { op(var w, b, Paint.Panel, x + b.w - 7.0, y + 4.0, 4.0, (b.h - 8.0) * b.h / b.full, 2.0, color.named(e.file, "outline", e.dark)) }
+    w.clip = outer
     if b.el.kind == "head" { w.head = false }
     if shown { w.depth -= 1 }
 }
@@ -190,9 +216,10 @@ fn choice(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
         words(var e, var w, b, t, x + 34.0, oy + 9.6, 0, 16.0, 1.55, if quiet { c("text-soft") } else { b.around }, b.behind)
     }
 }
+fn more(a: Float, b: Float) -> Float = if a > b { a } else { b }
 fn less(a: Float, b: Float) -> Float = if a < b { a } else { b }
 fn ring(var w: Walk, b: layout.Box, x: Float, y: Float, wide: Float, high: Float, r: Float, width: Float, c: Int) {
-    w.ops.push(Op { kind: Paint.Ring, x: x, y: y, w: wide, h: high, r: r, color: c, width: width, text: "", face: 0, node: b.el.id })
+    w.ops.push(Op { kind: Paint.Ring, x: x, y: y, w: wide, h: high, r: r, color: c, width: width, text: "", face: 0, node: b.el.id, clip: w.clip })
 }
 fn text_in(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let l = b.look
@@ -206,11 +233,16 @@ fn text_in(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let side = if l.ax != "" { l.ax } else if middle { "center" } else { "start" }
     let drop = if l.ay == "bottom" { inner_h - tall } else if middle or l.ay == "middle" { (inner_h - tall) / 2.0 } else { 0.0 }
     var at = y + l.top + drop
+    var first = true
     for t in b.lines {
         let wide = e.fonts.width(t, l.face, l.size)
         let mark = if l.icon == "" { 0.0 } else { l.size * 1.25 + if t == "" { 0.0 } else { l.gap } }
         var tx = x + l.left + if side == "center" { (inner_w - wide - mark) / 2.0 } else if side == "end" { inner_w - wide - mark } else { 0.0 }
-        if mark > 0.0 {
+        if mark > 0.0 and k == "text" {
+            // Beside the first line only. The lines below start where the words do.
+            if first { icon(var e, var w, b, l.icon, tx, at + (line - l.size * 1.25) / 2.0, l.size * 1.25, b.ink) }
+            tx += mark
+        } else if mark > 0.0 {
             icon(var e, var w, b, l.icon, tx, at + (line - l.size * 1.25) / 2.0, l.size * 1.25, b.ink)
             tx += mark
         }
@@ -218,19 +250,98 @@ fn text_in(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
         // Links are underlined, so color is never the only sign.
         if k == "link" { op(var w, b, Paint.Panel, tx, at + line * 0.5 + l.size * 0.48, wide, if l.size >= 24.0 { 2.0 } else { 1.0 }, 0.0, b.ink) }
         at += line
+        first = false
     }
+}
+// The frame that fields and selects share: a name above, and a box with room for an icon at each end.
+fn frame(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float, shown: Text, quiet: Bool, face: Int, left_icon: Text, right_icon: Text) {
+    let l = b.look
+    // The name sits on the parent's color, not on the field's own.
+    words(var e, var w, b, b.el.text, x, y, 1, 13.0, 1.4, b.around, b.under)
+    let top = y + b.h - 44.0
+    let soft = color.named(e.file, "text-soft", e.dark)
+    op(var w, b, Paint.Panel, x, top, b.w, 44.0, l.radius, l.fill)
+    ring(var w, b, x, top, b.w, 44.0, l.radius, l.stroke, l.stroke_color)
+    var from = x + 14.0
+    var room = b.w - 28.0
+    if left_icon != "" { icon(var e, var w, b, left_icon, from, top + 12.0, 20.0, soft); from += 28.0; room -= 28.0 }
+    if right_icon != "" { icon(var e, var w, b, right_icon, x + b.w - 34.0, top + 12.0, 20.0, soft); room -= 24.0 }
+    let t = e.fonts.wrap(shown, face, 16.0, more(1.0, room), 1)
+    words(var e, var w, b, t[0], from, top + 9.6, face, 16.0, 1.55, if quiet or l.disabled { soft } else { color.named(e.file, "text", e.dark) }, color.over(l.fill, b.under))
+}
+fn dots(e: layout.Env, room: Float, face: Int) -> Text {
+    let fit = to_int(room / e.fonts.width("•", face, 16.0))
+    // `slice` counts bytes, and each dot is three of them.
+    return "••••••••••••".slice(0, 3 * (if fit > 12 { 12 } else if fit < 1 { 1 } else { fit }))
 }
 fn field(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let l = b.look
-    // The label of a field sits on the parent's color, not on the field's own.
-    let under = b.under
-    words(var e, var w, b, b.el.text, x, y, 1, 13.0, 1.4, b.around, under)
-    let top = y + b.h - 44.0
-    op(var w, b, Paint.Panel, x, top, b.w, 44.0, l.radius, l.fill)
-    ring(var w, b, x, top, b.w, 44.0, l.radius, l.stroke, l.stroke_color)
     let empty = l.words == ""
-    let t = e.fonts.wrap(if empty { l.hint } else { l.words }, 0, 16.0, b.w - 28.0, 1)
-    words(var e, var w, b, t[0], x + 14.0, top + 9.6, 0, 16.0, 1.55, color.named(e.file, if empty { "text-soft" } else { "text" }, e.dark), color.over(l.fill, under))
+    // Always the same number of dots, so the picture does not give away how long a secret is.
+    let shown = if empty { l.hint } else if l.secret { dots(e, b.w - 62.0 - if l.icon == "" { 0.0 } else { 28.0 }, if l.face == 3 { 3 } else { 0 }) } else { l.words }
+    frame(var e, var w, b, x, y, shown, empty, if l.face == 3 and not empty { 3 } else { 0 }, l.icon, if l.secret { "eye" } else { "" })
+}
+fn select(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
+    let l = b.look
+    let quiet = l.words == "" or l.disabled
+    let soft = color.named(e.file, "text-soft", e.dark)
+    words(var e, var w, b, b.el.text, x, y, 1, 13.0, 1.4, b.around, b.under)
+    let top = y + if b.el.text == "" { 0.0 } else { 22.0 }
+    let high = y + b.h - top
+    op(var w, b, Paint.Panel, x, top, b.w, high, l.radius, l.fill)
+    ring(var w, b, x, top, b.w, high, l.radius, l.stroke, l.stroke_color)
+    icon(var e, var w, b, "chevron-down", x + b.w - 34.0, top + (high - 20.0) / 2.0, 20.0, soft)
+    for i in 0..b.lines.len { words(var e, var w, b, b.lines[i], x + 14.0, top + 10.0 + 24.0 * to_float(i), 0, 16.0, 1.5, if quiet { soft } else { color.named(e.file, "text", e.dark) }, color.over(l.fill, b.under)) }
+}
+fn checkbox(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
+    let l = b.look
+    let c = fn(n: Text) = color.named(e.file, n, e.dark)
+    let bx = if b.el.text == "" { x + (b.w - 24.0) / 2.0 } else { x }
+    let by = if b.lines.len > 1 { y + (b.h - to_float(b.lines.len) * 24.0) / 2.0 } else { y + (b.h - 24.0) / 2.0 }
+    if l.on {
+        op(var w, b, Paint.Panel, bx, by, 24.0, 24.0, 8.0, c("accent"))
+        icon(var e, var w, b, "check", bx + 4.0, by + 4.0, 16.0, c("on-accent"))
+    } else { ring(var w, b, bx, by, 24.0, 24.0, 8.0, 2.0, c("outline")) }
+    for i in 0..b.lines.len { words(var e, var w, b, b.lines[i], x + layout.TICK, by + 24.0 * to_float(i), 0, 16.0, 1.5, b.ink, b.behind) }
+}
+fn slider(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
+    let l = b.look
+    let amount = syntax.number(l.value)
+    let wide = e.fonts.width(amount, 1, 14.0)
+    words(var e, var w, b, b.el.text, x, y, 0, 14.0, 1.5, b.around, b.behind)
+    words(var e, var w, b, amount, x + b.w - wide, y, 1, 14.0, 1.5, b.around, b.behind)
+    let part = if l.high > l.low { more(0.0, less(1.0, (l.value - l.low) / (l.high - l.low))) } else { 0.0 }
+    let at = x + (b.w - 24.0) * part
+    op(var w, b, Paint.Panel, x, y + 35.0, b.w, 6.0, 3.0, color.mix(b.ink, b.behind, 0.18))
+    op(var w, b, Paint.Panel, x, y + 35.0, at - x + 12.0, 6.0, 3.0, b.ink)
+    op(var w, b, Paint.Panel, at, y + 26.0, 24.0, 24.0, 12.0, b.ink)
+    op(var w, b, Paint.Panel, at + 7.0, y + 33.0, 10.0, 10.0, 5.0, b.behind)
+}
+fn destination(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
+    let l = b.look
+    op(var w, b, Paint.Panel, x, y, b.w, b.h, l.radius, l.fill)
+    let face = if l.current { 1 } else { 0 }
+    if l.flow == "column" {
+        if l.icon != "" { icon(var e, var w, b, l.icon, x + (b.w - 22.0) / 2.0, y + 7.0, 22.0, b.ink) }
+        words(var e, var w, b, b.el.text, x + (b.w - e.fonts.width(b.el.text, face, 13.0)) / 2.0, y + b.h - 24.0, face, 13.0, 1.4, b.ink, b.behind)
+        if l.count > 0 {
+            // A small filled number at the top corner of the icon.
+            let n = if l.count > 99 { "99+" } else { "{l.count}" }
+            let c = fn(name: Text) = color.named(e.file, name, e.dark)
+            let room = more(18.0, e.fonts.width(n, 1, 11.0) + 10.0)
+            let left = x + b.w / 2.0 + 5.0
+            op(var w, b, Paint.Panel, left, y + 3.0, room, 18.0, 9.0, c("accent"))
+            words(var e, var w, b, n, left + (room - e.fonts.width(n, 1, 11.0)) / 2.0, y + 4.5, 1, 11.0, 1.36, c("on-accent"), c("accent"))
+        }
+        return
+    }
+    var tx = x + l.left
+    if l.icon != "" { icon(var e, var w, b, l.icon, tx, y + (b.h - 20.0) / 2.0, 20.0, b.ink); tx += 20.0 + l.gap }
+    words(var e, var w, b, b.el.text, tx, y + (b.h - 24.0) / 2.0, face, 16.0, 1.5, b.ink, b.behind)
+    if l.count >= 0 {
+        let n = "{l.count}"
+        words(var e, var w, b, n, x + b.w - l.right - e.fonts.width(n, 0, 14.0), y + (b.h - 21.0) / 2.0, 0, 14.0, 1.5, if l.current { b.ink } else { color.named(e.file, "text-soft", e.dark) }, b.behind)
+    }
 }
 fn toggle(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let l = b.look

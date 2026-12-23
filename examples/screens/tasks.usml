@@ -1,0 +1,200 @@
+usml 0.3
+
+// A first design for GoreeCloud Tasks, drawn from the written plan. There is no Tasks interface yet. All data is invented.
+
+theme { accent: iris }
+
+data places(icon: word, name: text, count: number, to: text, here: yesno) {
+  download "Inbox"     4  "inbox"     no
+  calendar "Today"     5  "today"     yes
+  clock    "Upcoming"  12 "upcoming"  no
+  list     "All tasks" 31 "all"       no
+  sparkle  "Favorites" 3  "favorites" no
+  check    "Completed" 0  "completed" no
+}
+
+data lists(name: text, count: number, to: text) {
+  "Home"          9 "lists/home"
+  "Shopping"      6 "lists/shopping"
+  "Garden"        4 "lists/garden"
+  "Server upkeep" 5 "lists/server-upkeep"
+}
+
+data late(name: text, about: text, level: text, tone: word, here: yesno) {
+  "Replace the hallway smoke alarm battery" "Home · was due yesterday" "Urgent" negative no
+}
+
+data today(name: text, about: text, level: text, tone: word, here: yesno) {
+  "Check that last night's backup finished"                                                  "Server upkeep · 9:00 · every day" "High"   warning yes
+  "Order seed potatoes"                                                                      "Garden"                           "Medium" accent  no
+  "Book the car in for its yearly service and ask about the noise from the left front wheel" "Home · 14:30"                     "Medium" accent  no
+  "Pick up bread, oat milk and washing powder"                                               "Shopping · 3 of 7 ticked"         "Low"    neutral no
+}
+
+data steps(name: text, done: yesno) {
+  "Open the backup report"          yes
+  "Compare the size with last week" yes
+  "Restore one file as a test"      no
+}
+
+style quiet { size: support; color: text-soft }
+
+component Task(name: text, about: text, level: text, tone: word, here: yesno) {
+  item {
+    current: {here}
+    pad: 2u 3u
+    gap: 3u
+    radius: md
+    align: middle
+    checkbox "" { label: "Finish: {name}"; action: finish-task }
+    column {
+      width: fill
+      text "{name}" { weight: semibold }
+      text quiet "{about}"
+    }
+    badge "{level}" { tone: {tone} }
+  }
+}
+
+page "Tasks" {
+  lang: "en"
+  height: fill
+
+  row {
+    height: fill
+    gap: 0
+
+    when page-width >= medium {
+      aside {
+        label: "Places"
+        width: 248
+        height: fill
+        fill: surface
+        pad: 5u 3u
+        gap: 4u
+        scroll: yes
+        text "Tasks" { size: section; weight: semibold; pad: 0 14 }
+        nav {
+          label: "Views"
+          flow: column
+          gap: 0
+          each p in places {
+            destination "{p.name}" { icon: {p.icon}; count: {p.count}; to: "{p.to}"; current: {p.here}; width: fill }
+          }
+        }
+        text quiet "Lists" { weight: semibold; pad: 0 14 }
+        nav {
+          label: "Lists"
+          flow: column
+          gap: 0
+          each l in lists {
+            destination "{l.name}" { icon: folder; count: {l.count}; to: "{l.to}"; width: fill }
+          }
+        }
+      }
+    }
+
+    main {
+      width: fill
+      height: fill
+      gap: 0
+
+      column {
+        width: fill
+        height: fill
+        scroll: yes
+        pad: 6u
+        gap: 5u
+        when width < 520 { pad: 5u 4u }
+
+        header {
+          heading "Today" { level: 1; size: title }
+          text quiet "Tuesday, December 22 · 1 late, 4 for today" { announce: yes }
+        }
+
+        form {
+          action: add-task
+          flow: row
+          gap: 3u
+          align: bottom
+          field "Quick Add" { hint: "Call the plumber"; width: fill }
+          button "Add" { icon: plus; action: add-task }
+        }
+
+        section {
+          label: "Late"
+          gap: 2u
+          heading "Late" { level: 2; size: heading }
+          list {
+            gap: 1u
+            each t in late { Task(name: {t.name}, about: {t.about}, level: {t.level}, tone: {t.tone}, here: {t.here}) }
+          }
+        }
+
+        section {
+          label: "For today"
+          gap: 2u
+          heading "For today" { level: 2; size: heading }
+          list {
+            gap: 1u
+            each t in today { Task(name: {t.name}, about: {t.about}, level: {t.level}, tone: {t.tone}, here: {t.here}) }
+            else { text "Nothing left for today." }
+          }
+        }
+      }
+
+      when page-width < medium {
+        nav {
+          label: "Views"
+          width: fill
+          pad: 1u 2u
+          gap: 0
+          fill: surface
+          destination "Today" { flow: column; icon: calendar; to: "today"; current: yes; width: fill }
+          destination "Inbox" { flow: column; icon: download; to: "inbox"; count: 4; width: fill }
+          destination "List" { flow: column; icon: list; to: "lists"; width: fill }
+          destination "More" { flow: column; icon: menu; to: "more"; width: fill }
+        }
+      }
+    }
+
+    when page-width >= 1100 {
+      aside {
+        label: "Task details"
+        width: 340
+        height: fill
+        fill: surface
+        pad: 6u 5u
+        gap: 5u
+        scroll: yes
+        heading "Check that last night's backup finished" { level: 2; size: heading }
+        row {
+          gap: 3u
+          align: top
+          select "List" { options: "Home" "Shopping" "Garden" "Server upkeep"; value: "Server upkeep"; action: move-task; width: fill }
+          select "Priority" { options: "None" "Low" "Medium" "High" "Urgent"; value: "High"; action: set-priority; width: fill }
+        }
+        row {
+          gap: 3u
+          align: top
+          field "Due" { value: "Today, 9:00"; action: set-due; width: fill }
+          select "Repeats" { options: "Never" "Every day" "Every week" "Every month"; value: "Every day"; action: set-repeat; width: fill }
+        }
+        toggle "Remind me" { on: yes; action: set-reminder }
+        section {
+          label: "Checklist"
+          gap: 1u
+          heading "Checklist" { level: 2; size: label }
+          list {
+            each s in steps {
+              item { checkbox "{s.name}" { on: {s.done}; action: tick-step; width: fill } }
+            }
+          }
+        }
+        divider
+        text quiet "Changed on this device 2 minutes ago. Not sent anywhere."
+        button "Delete task" { look: danger; icon: trash; action: delete-task }
+      }
+    }
+  }
+}

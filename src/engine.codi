@@ -23,7 +23,7 @@ pub fn plan(src: Text, v: View) -> Plan {
     if v.data != "" { rows.replace(var file, v.data, var issues) }
     let titles = file.pages.map(fn(n) = syntax.plain(n.text))
     if color.named(file, "accent", false) < 0 {
-        syntax.note(var issues, "error", "color", syntax.none_at(), "there is no accent named `{file.accent}`", "neutral, iris, lagoon, ember, moss, or a color such as #b13571")
+        syntax.note(var issues, "error", "color", file.accent_at, "there is no accent named `{file.accent}`", "neutral, iris, lagoon, ember, moss, or a color such as #b13571")
         file.accent = "neutral"
     }
     if v.page >= file.pages.len {
@@ -36,7 +36,7 @@ pub fn plan(src: Text, v: View) -> Plan {
     return Plan { file: file, page: b.page, issues: issues, pages: titles, ok: true }
 }
 pub fn draw(p: Plan, v: View, f: fonts.Fonts) -> Result {
-    if not p.ok { return Result { scene: scene.Scene { ops: [], spots: [], w: v.width, h: v.height }, issues: p.issues, fonts: f, accent: p.file.accent, pages: p.pages } }
+    if not p.ok { return Result { scene: scene.Scene { ops: [], clips: [], spots: [], w: v.width, h: v.height }, issues: p.issues, fonts: f, accent: p.file.accent, pages: p.pages } }
     var e = layout.Env { fonts: f, file: p.file, dark: v.dark, page_w: v.width, page_h: v.height, issues: p.issues, work: 0 }
     let s = scene.of(var e, layout.page(var e, p.page))
     return Result { scene: s, issues: e.issues.sorted_by(fn(a, c) = a.at.line < c.at.line or (a.at.line == c.at.line and a.at.col < c.at.col)), fonts: f, accent: p.file.accent, pages: p.pages }

@@ -1,0 +1,125 @@
+page "GoreeCloud Overview"
+  header
+    heading "Overview" (level 1)
+    text "Checked just now"
+    button "Dark theme" (does switch-theme)
+  main
+    text "Sample data. Everything on this page is invented."
+    region "Needs attention"
+      heading "Needs attention" (level 2)
+      list
+        list item
+          text "Incomplete"
+          text "Sample services"
+          text "One sample host did not answer."
+        list item
+          text "Attention"
+          text "sample-photos"
+          text "Restarted 4 times today · Sample services"
+        list item
+          text "Unknown"
+          text "sample-notes"
+          text "No health check is set up · Sample services"
+        list item
+          text "Last update failed"
+          text "Sample network"
+          text "The source did not respond as expected."
+        list item
+          text "Access refused"
+          text "Sample DNS"
+          text "Access was refused, so nothing from this source is kept."
+        list item
+          text "Unavailable"
+          text "Sample hosting"
+          text "The source did not respond as expected."
+    region "Recent changes"
+      heading "Recent changes" (level 2)
+      text "Changes are forgotten when Overview stops, unless you start it with a data folder."
+      list
+        list item
+          text "just now"
+          text "sample-beacon"
+          text "Open issues and pull requests: 3 → 5 · Sample code host"
+        list item
+          text "just now"
+          text "sample-drift-with-a-much-longer-repository-name"
+          text "Open issues and pull requests: 9 → 11 · Sample code host"
+    region "Sources"
+      heading "Sources" (level 2)
+      list
+        list item
+          text "Up to date"
+          text "Sample code host"
+          text "Invented repositories."
+          text "Last read just now"
+        list item
+          text "Incomplete"
+          text "Sample services"
+          text "Invented services."
+          text "Last read just now"
+        list item
+          text "Last update failed"
+          text "Sample network"
+          text "Invented devices."
+          text "Last read just now"
+        list item
+          text "Access refused"
+          text "Sample DNS"
+          text "Always refuses access."
+          text "Nothing kept"
+        list item
+          text "Unavailable"
+          text "Sample hosting"
+          text "Never responds."
+          text "Nothing read yet"
+    region "Inventory"
+      heading "Inventory" (level 2)
+      combo box "Show" ("Repositories from Sample code host", does choose-kind)
+      text field "Search by name" (does search)
+      text "4 in total" (read out when it changes)
+      table "Repositories from Sample code host"
+        row
+          column header (sorted up, does sort-name)
+            text "Name ↑"
+          column header (can be sorted, does sort-pushed)
+            text "Last push"
+          column header (can be sorted, does sort-open)
+            text "Open issues and pull requests"
+          column header (can be sorted, does sort-archived)
+            text "Archived"
+        row
+          row header
+            text "sample-atlas"
+          cell
+            text "1 hour ago"
+          cell
+            text "0"
+          cell
+            text "No"
+        row
+          row header
+            text "sample-beacon"
+          cell
+            text "10 hours ago"
+          cell
+            text "5"
+          cell
+            text "No"
+        row
+          row header
+            text "sample-cedar"
+          cell
+            text "2 days ago"
+          cell
+            text "6"
+          cell
+            text "Yes"
+        row
+          row header
+            text "sample-drift-with-a-much-longer-repository-name"
+          cell
+            text "3 days ago"
+          cell
+            text "11"
+          cell
+            text "No"
