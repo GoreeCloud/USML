@@ -9,9 +9,10 @@ use raster
 use scene
 use svg
 use syntax
+use tidy
 
-const VERSION = "0.1.0-dev.1"
-const HELP = "usage: usml <command>\n\n  check <file>             find mistakes, at three widths and in both themes\n  render <file> -o <out>   draw a page as .png or .svg\n  outline <file>           the page as assistive technology reads it\n  why <file> <line>        where each property on a line came from\n  catalog                  every element and property\n  version\n\noptions for check, render, outline and why:\n  --width <n>     page width in points (default 1200)\n  --height <n>    window height in points (default 800)\n  --theme dark    use the dark theme (default light)\n  --accent <name> replace the file's accent\n  --page <n>      which page, counting from 1\n  --scale <n>     pixels for each point, 1 to 4 (render only, default 2)\n\nReads the file you name and writes only the file after -o. Never uses the network."
+const VERSION = "0.2.0-dev.1"
+const HELP = "usage: usml <command>\n\n  check <file>             find mistakes, at three widths and in both themes\n  render <file> -o <out>   draw a page as .png or .svg\n  outline <file>           the page as assistive technology reads it\n  why <file> <line>        where each property on a line came from\n  widths <file>            every width from 320 to 1600 at which something does not fit\n  format <file> [--check]  tidy the layout of a file, or only say whether it is tidy\n  catalog                  every element and property\n  version\n\noptions for check, render, outline, why and widths:\n  --width <n>     page width in points (default 1200)\n  --height <n>    window height in points (default 800)\n  --theme dark    use the dark theme (default light)\n  --accent <name> replace the file's accent\n  --page <n>      which page, counting from 1\n  --data <file>   JSON rows to use in place of the data in the file\n  --scale <n>     pixels for each point, 1 to 4 (render only, default 2)\n\nReads the file you name and writes only the file after -o, or the file itself with `format`. Never uses the network."
 
 fn option(a: List[Text], name: Text, usual: Text) -> Text! {
     for i in 0..a.len { if a[i] == name { if i + 1 < a.len { return a[i + 1] }; fail "`{name}` needs a value after it" } }
@@ -26,16 +27,16 @@ fn known(a: List[Text]) -> ! {
     var i = 0
     while i < a.len {
         if a[i].starts_with("-") {
-            if not ["--width", "--height", "--theme", "--accent", "--page", "--scale", "-o"].contains(a[i]) { fail "there is no option `{a[i]}`; see `usml help`" }
+            if not ["--width", "--height", "--theme", "--accent", "--page", "--scale", "--data", "-o"].contains(a[i]) { fail "there is no option `{a[i]}`; see `usml help`" }
             i += 1
         }
         i += 1
     }
 }
-fn view(a: List[Text]) -> engine.View! {
+fn view(a: List[Text]) -> engine.View! uses fs.read {
     let theme = try option(a, "--theme", "light")
     if theme != "light" and theme != "dark" { fail "`--theme` is light or dark" }
-    return engine.View { width: to_float(try amount(a, "--width", 1200, 160, 4000)), height: to_float(try amount(a, "--height", 800, 1, 8000)), dark: theme == "dark", accent: try option(a, "--accent", ""), page: (try amount(a, "--page", 1, 1, 999)) - 1 }
+    return engine.View { width: to_float(try amount(a, "--width", 1200, 160, 4000)), height: to_float(try amount(a, "--height", 800, 1, 8000)), dark: theme == "dark", accent: try option(a, "--accent", ""), page: (try amount(a, "--page", 1, 1, 999)) - 1, data: if a.contains("--data") { try read_file(try option(a, "--data", "")) } else { "" } }
 }
 // Raw bytes as Text. JSON has a spelling for bytes that are not valid text, which is the only public way to make them.
 fn bytes(data: List[Int]) -> Text! {
@@ -52,7 +53,7 @@ fn bytes(data: List[Int]) -> Text! {
 fn report(all: List[syntax.Issue], src: Text, path: Text) uses io { for i in all { print_error(engine.explain(i, src, path)) } }
 fn merge(var into: List[syntax.Issue], more: List[syntax.Issue]) { for i in more { syntax.note(var into, i.level, i.code, i.at, i.text, i.help) } }
 
-fn check(path: Text, src: Text, a: List[Text]) -> Int! uses io {
+fn check(path: Text, src: Text, a: List[Text]) -> Int! uses io, fs.read {
     let f = fonts.load()
     var all: List[syntax.Issue] = []
     var pages = 1
@@ -78,7 +79,35 @@ fn check(path: Text, src: Text, a: List[Text]) -> Int! uses io {
     print("{path}: {bad} error(s), {sorted.len - bad} warning(s), {pages} page(s), checked at {widths.map(syntax.number).join(", ")} points in light and dark")
     return if bad > 0 { 1 } else { 0 }
 }
-fn render(path: Text, src: Text, a: List[Text]) -> Int! uses io, fs.write {
+fn widths(path: Text, src: Text, a: List[Text]) -> Int! uses io, fs.read {
+    let f = fonts.load()
+    var v = try view(a)
+    var bad = 0
+    var pages = 1
+    var n = 0
+    while n < pages {
+        v.page = n
+        let p = engine.plan(src, v)
+        if engine.errors(p.issues) > 0 { report(p.issues, src, path); fail "fix the errors first" }
+        pages = p.pages.len
+        for r in engine.widths(p, v, f, 320, 1600, 1) {
+            bad += 1
+            print("{r.from}{if r.to == r.from { "" } else { " to {r.to}" }} points: {r.issue.text.split("points wide, ")[r.issue.text.split("points wide, ").len - 1]}\n  line {r.issue.at.line}: {src.split("\n")[r.issue.at.line - 1].trim()}")
+        }
+        n += 1
+    }
+    print("{path}: {if bad == 0 { "everything fits" } else { "{bad} problem(s)" }} at all 1,281 widths from 320 to 1600 points")
+    return if bad > 0 { 1 } else { 0 }
+}
+fn tidy_up(path: Text, src: Text, a: List[Text]) -> Int! uses io, fs.write {
+    let new = tidy.format(src) catch why { fail "{path} was left alone. {why}" }
+    if new == src { return 0 }
+    print("{if a.contains("--check") { "would change" } else { "tidied" }} {path}")
+    if a.contains("--check") { return 1 }
+    try write_file(path, new)
+    return 0
+}
+fn render(path: Text, src: Text, a: List[Text]) -> Int! uses io, fs.read, fs.write {
     let out = try option(a, "-o", "")
     if not (out.ends_with(".png") or out.ends_with(".svg")) { fail "say where to draw it: -o page.png or -o page.svg" }
     let v = try view(a)
@@ -100,17 +129,20 @@ fn list() -> Text {
 fn run(a: List[Text]) -> Int! uses io, fs.read, fs.write {
     if a.len == 0 or a[0] == "help" or a[0] == "--help" { print(HELP); return 0 }
     match a[0] {
-        "version" => { print("usml {VERSION} (language 0.1, {gcui.SOURCE})"); return 0 }
+        "version" => { print("usml {VERSION} (language 0.2, {gcui.SOURCE})"); return 0 }
         "catalog" => { print(list()); return 0 }
         _ => {}
     }
-    if not ["check", "render", "outline", "why"].contains(a[0]) { fail "there is no command `{a[0]}`; see `usml help`" }
+    if not ["check", "render", "outline", "why", "widths", "format"].contains(a[0]) { fail "there is no command `{a[0]}`; see `usml help`" }
+    if a[0] == "format" and a.len == 3 and a[1] == "--check" { return try run(["format", a[2], a[1]]) }
     if a.len < 2 or a[1].starts_with("-") { fail "`usml {a[0]}` needs a file" }
-    try known(a)
     let src = try read_file(a[1])
+    if a[0] == "format" { return try tidy_up(a[1], src, a) }
+    try known(a)
     match a[0] {
         "check" => return try check(a[1], src, a)
         "render" => return try render(a[1], src, a)
+        "widths" => return try widths(a[1], src, a)
         _ => {}
     }
     let r = engine.run(src, try view(a), fonts.load())

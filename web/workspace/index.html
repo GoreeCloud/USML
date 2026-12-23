@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>USML workspace</title>
-<meta name="claude:search" content="A live code editor for USML, a language that joins markup and styling. Type on the left and a native engine draws the page on the right, with a width slider, light and dark themes, accent colors, error messages with one-tap fixes, and an inspector that says where every property came from. Similar to a code playground, sandbox or live preview.">
+<meta name="claude:search" content="A live code editor for USML, a language that joins markup and styling. Type on the left and a native engine draws the page on the right, with a width slider that marks every width at which something does not fit, light and dark themes, accent colors, error messages with one-tap fixes, and an inspector that says where every property came from. Similar to a code playground, sandbox or live preview.">
 <style>
 :root{color-scheme:light dark;--canvas:light-dark(#ececec,#0c0c0c);--surface:light-dark(#fff,#1c1c1c);--tonal:light-dark(#f1f1f1,#292929);--ink:light-dark(#202020,#f4f4f4);--soft:light-dark(#525252,#d0d0d0);--line:light-dark(#d2d2d2,#444);--go:light-dark(#00697a,#8be7f1);--go-ink:light-dark(#fff,#003a42);--go-soft:light-dark(#c4f2f4,#19525b);--bad:light-dark(#b3261e,#ffb4ab);--warn:light-dark(#8a4a00,#ffce83);--str:light-dark(#166b4b,#95e0bb);--num:light-dark(#8a3a12,#ffb79f);--name:light-dark(#5146c8,#bfb8ff);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -26,7 +26,7 @@ section{background:var(--surface);border-radius:26px;overflow:hidden;display:fle
 <header>
   <h1>USML workspace</h1>
   <div class="group" role="group" aria-label="Example files" id="files"></div>
-  <div class="group push"><button id="theme" aria-pressed="false">Dark page</button><label><span hidden>Accent</span><select id="accent" aria-label="Accent color"><option value="file">Accent from file</option><option>neutral</option><option>iris</option><option>lagoon</option><option>ember</option><option>moss</option></select></label></div>
+  <div class="group push"><button id="tidy">Tidy</button><button id="theme" aria-pressed="false">Dark page</button><label><span hidden>Accent</span><select id="accent" aria-label="Accent color"><option value="file">Accent from file</option><option>neutral</option><option>iris</option><option>lagoon</option><option>ember</option><option>moss</option></select></label></div>
 </header>
 <main>
 
@@ -58,6 +58,9 @@ u{text-decoration:underline wavy var(--bad);text-underline-offset:3px;text-decor
 <style>
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 14px 8px 8px}.bar button{font-size:15px;padding:0 14px}
 .bar label{display:flex;align-items:center;gap:10px;flex:1 1 180px}.bar input{flex:1;accent-color:var(--go);height:44px;margin:0}.bar output{font-variant-numeric:tabular-nums;font-size:15px;color:var(--soft);min-width:5.4em;text-align:right}
+.rule{position:relative;flex:1;display:flex}.rule input{width:100%;position:relative}
+#zones{position:absolute;left:8px;right:8px;bottom:1px;height:7px;pointer-events:none}#zones i{position:absolute;top:0;bottom:0;min-width:4px;background:var(--warn);border-radius:4px}
+.fits{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:0 14px 6px 22px;margin:0;font-size:15px;color:var(--soft);min-height:44px}.fits button{background:var(--tonal);font-size:15px;color:var(--ink);padding:0 14px}
 .stage{flex:2.6;overflow:auto;background:var(--canvas);min-height:280px;padding:16px;margin:0 8px;border-radius:18px}
 .shot{position:relative;margin:0 auto;line-height:0;border-radius:14px;overflow:hidden;box-shadow:0 10px 32px #0002;cursor:crosshair;max-width:100%}
 .shot img{width:100%;height:auto;display:block}.shot.old{opacity:.45}
@@ -71,7 +74,8 @@ u{text-decoration:underline wavy var(--bad);text-underline-offset:3px;text-decor
 .foot{padding:8px 18px 12px;color:var(--soft);font-size:14px;margin:0}
 </style>
 <section id="page" aria-label="Page">
-  <div class="bar"><button data-w="390">Phone</button><button data-w="768">Tablet</button><button data-w="1200">Desktop</button><label for="width"><span hidden>Page width</span><input type="range" id="width" min="320" max="1400" step="10" value="900" aria-label="Page width in points"><output id="wide" for="width">900 points</output></label></div>
+  <div class="bar"><button data-w="390">Phone</button><button data-w="768">Tablet</button><button data-w="1200">Desktop</button><label for="width"><span hidden>Page width</span><span class="rule"><span id="zones" aria-hidden="true"></span><input type="range" id="width" min="320" max="1400" step="10" value="900" aria-label="Page width in points" aria-describedby="fits"></span><output id="wide" for="width">900 points</output></label></div>
+  <p class="fits" id="fits" role="status">Checking every width…</p>
   <div class="stage"><div class="shot" id="shot"><img id="img" alt=""><div class="mark" id="mark" hidden></div></div></div>
   <div class="tabs" role="tablist"><button role="tab" id="t-why" aria-selected="true" aria-controls="look">Why it looks this way</button><button role="tab" id="t-say" aria-selected="false" aria-controls="look">What a screen reader meets</button></div>
   <div class="look" id="look" role="tabpanel" tabindex="0"></div>
@@ -88,7 +92,7 @@ let usml, r = null, timer = 0;
 
 // ---- code ----
 const parts = /(\/\/.*)|("(?:\\.|[^"\\])*"?)|(#[0-9a-fA-F]{3,8}\b)|(-?\d+(?:\.\d+)?[%u]?)|([A-Za-z_][\w-]*)(?=(\s*:)?)/g;
-const heads = /^(usml|theme|style|component|page|when|else|and|not|slot)$/;
+const heads = /^(usml|theme|style|component|data|page|when|else|and|not|slot|each|in)$/;
 function color(line) {
   let out = '', at = 0, m, first = true; parts.lastIndex = 0;
   while ((m = parts.exec(line))) {
@@ -137,7 +141,18 @@ function draw(sharp) {
   $('foot').textContent = r.png ? `${r.spots.length} elements, ${r.shapes} shapes, drawn in ${ms.toFixed(0)} ms. Every pixel comes from USML's own engine, written in Codi; the browser only shows the finished picture. Examples use made-up data.` : 'Nothing to draw yet. The messages beside the code say what is missing.';
   notes(); paint(); look();
 }
-function soon(wait = 90) { clearTimeout(timer); timer = setTimeout(() => { draw(false); timer = setTimeout(() => draw(true), 350); }, wait); }
+function soon(wait = 90, resize = false) { clearTimeout(timer); timer = setTimeout(() => { draw(false); timer = setTimeout(() => { draw(true); if (!resize) every(); }, 350); }, wait); }
+// Every Width: looks for trouble at all widths, not only the one on screen.
+let zones = [];
+function every() {
+  const el = $('fits');
+  if (r?.issues.some((i) => i.level === 'error')) { zones = []; $('zones').innerHTML = ''; el.textContent = 'Fix the errors to check every width.'; return; }
+  try { zones = usml.widths(src.value, { height: 700, theme: s.dark ? 'dark' : 'light', accent: s.accent }); } catch (e) { zones = []; el.textContent = e.message; return; }
+  const at = (w) => ((w - 320) / 1080) * 100;
+  $('zones').innerHTML = zones.map((z) => `<i style="left:${at(z.from)}%;width:${at(z.to) - at(z.from)}%"></i>`).join('');
+  el.innerHTML = zones.length ? `${zones.length === 1 ? 'Something does' : zones.length + ' things do'} not fit: ` + zones.slice(0, 4).map((z, k) => `<button data-z="${k}">line ${z.issue.line}, ${z.from === z.to ? 'at ' + z.from : `${z.from} to ${z.to}`} points</button>`).join('') + (zones.length > 4 ? `and ${zones.length - 4} more` : '') : 'Everything fits at every width from 320 to 1400 points.';
+}
+$('fits').onclick = (e) => { const z = zones[e.target.closest('[data-z]')?.dataset.z]; if (z) { s.width = z.to; sync(); draw(true); goto(z.issue.line, false); } };
 function mark() {
   const p = r?.spots[s.pick], m = $('mark'); m.hidden = !p || p.kind === 'page'; if (!p) return;
   Object.assign(m.style, { left: (p.x / r.w) * 100 + '%', top: (p.y / r.h) * 100 + '%', width: (p.w / r.w) * 100 + '%', height: (Math.max(p.h, 2) / r.h) * 100 + '%' });
@@ -165,12 +180,17 @@ function sync() {
   $('files').innerHTML = names.map((n) => `<button data-f="${n}" aria-pressed="${n === s.file}">${n}</button>`).join('') + (s.text[s.file] !== files[s.file] ? '<button id="reset">Undo my changes</button>' : '');
 }
 function changed() { s.text[s.file] = src.value; paint(); soon(); if (!!$('reset') !== (src.value !== files[s.file])) sync(); }
-function open(n) { s.file = n; src.value = s.text[n]; s.pick = 0; r = null; src.parentElement.scrollTo(0, 0); sync(); draw(true); s.pick = Math.min(r?.spots.findIndex((x) => x.kind === 'heading') ?? 0, 99); look(); paint(); }
+function open(n) { s.file = n; src.value = s.text[n]; s.pick = 0; r = null; src.parentElement.scrollTo(0, 0); sync(); draw(true); every(); s.pick = Math.min(r?.spots.findIndex((x) => x.kind === 'heading') ?? 0, 99); look(); paint(); }
 $('files').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'reset') s.text[s.file] = files[s.file]; open(b.dataset.f ?? s.file); };
 src.oninput = changed;
 let out = false; src.onkeydown = (e) => { if (e.key === 'Escape') { out = true; return; } if (e.key === 'Tab' && !out && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); } else if (e.key === 'Enter') { const l = src.value.slice(0, src.selectionStart).split('\n').pop(), pad = /^ */.exec(l)[0] + (/\{\s*$/.test(l) ? '  ' : ''); e.preventDefault(); document.execCommand('insertText', false, '\n' + pad); } if (e.key !== 'Tab') out = false; };
-$('width').oninput = (e) => { s.width = +e.target.value; sync(); soon(0); };
+$('width').oninput = (e) => { s.width = +e.target.value; sync(); soon(0, true); };
 document.querySelector('.bar').onclick = (e) => { const w = e.target.closest('[data-w]')?.dataset.w; if (w) { s.width = +w; sync(); draw(true); } };
+$('tidy').onclick = () => {
+  let t; try { t = usml.format(src.value); } catch (e) { $('foot').textContent = e.message.replace(/^codi: error: /, ''); return; }
+  if (t === src.value) { $('foot').textContent = 'This file is already tidy.'; return; }
+  src.focus(); src.select(); if (!document.execCommand('insertText', false, t)) { src.value = t; } src.setSelectionRange(0, 0); src.parentElement.scrollTo(0, 0); changed();
+};
 $('theme').onclick = () => { s.dark = !s.dark; sync(); draw(true); }; $('accent').onchange = (e) => { s.accent = e.target.value; draw(true); };
 
 // ---- start ----

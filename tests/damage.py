@@ -7,7 +7,7 @@ import pathlib, random, subprocess, sys, tempfile
 tool, rounds, seed = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1
 root = pathlib.Path(__file__).resolve().parent.parent
 files = [p.read_bytes() for p in sorted((root / "examples").glob("*.usml"))]
-words = b"when else slot page column row grid stack { } ( ) : ; , \" # 0 -1 1e9 99999999999999999999 50% 6u fill hug width height span columns fit < == not and \\ \xff \xc3 \xe2\x82 \n heading text button image".split(b" ")
+words = b"when else slot page column row grid stack { } ( ) : ; , \" # 0 -1 1e9 99999999999999999999 50% 6u fill hug width height span columns fit < == not and \\ \xff \xc3 \xe2\x82 \n heading text button image each data table head line cell choice strong options in {x.y} .".split(b" ")
 rng = random.Random(seed); bad = 0; seen = {}
 with tempfile.TemporaryDirectory() as d:
     f = pathlib.Path(d) / "x.usml"
@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as d:
             elif kind == 3: k = rng.randrange(len(b)); b[at:at] = b[k:k + rng.randint(1, 200)]
             else: b = b[:at] if len(b[:at]) else b
         f.write_bytes(bytes(b))
-        for cmd in (["check", str(f)], ["render", str(f), "-o", str(f) + ".png", "--scale", "1", "--width", str(rng.choice([160, 390, 1200]))]):
+        for cmd in (["check", str(f)], ["outline", str(f)], ["format", "--check", str(f)], ["render", str(f), "-o", str(f) + ".png", "--scale", "1", "--width", str(rng.choice([160, 390, 1200]))]):
             try: r = subprocess.run([tool, *cmd], capture_output=True, timeout=20).returncode
             except subprocess.TimeoutExpired: r = "timeout"
             seen[r] = seen.get(r, 0) + 1

@@ -1,6 +1,6 @@
 # Objectives
 
-Internal document revision: rev.1. External document version: 0.1.0. Last edited: 2026-12-23T00:58:00+00:00.
+Internal document revision: rev.2. External document version: 0.2.0. Last edited: 2026-12-23T01:21:54+00:00.
 
 ## Purpose
 
@@ -10,7 +10,7 @@ I want one language for everything GoreeCloud shows on a screen or prints on a p
 
 1. USML is an independent, first-party language. It is not a dialect of HTML or CSS, and it does not compile to them.
 2. GC UI is its official design system. USML has no look of its own.
-3. Codi is its flagship development environment. The Codi programming language keeps its name and purpose; the editor is recorded as **Codi IDE**, so the two are never confused. This naming is open to change.
+3. Codi is its flagship development environment. The Codi programming language keeps its name and purpose; the editor is recorded as **Codi IDE**, so the two are never confused. Reviewed the same day without a change, so this name stays unless I say otherwise.
 4. The compiler and engine are written in the Codi language.
 5. Rendering is native from the first version. There is no HTML stage to remove later.
 6. USML files are data. They can't run code or reach a network.
@@ -33,4 +33,4 @@ Replacing the public web, running JavaScript, supporting every CSS feature, or s
 
 ## The name
 
-In the United States, USML is widely known as the [United States Munitions List](https://www.law.cornell.edu/wex/united_states_munitions_list). There is no technical conflict, but web searches for "USML" will mostly find export law, and some workplace filters may react to the word. I recommend writing "USML language" in titles, and deciding on the name before the first release, while changing it is still cheap. No trademark search has been done.
+In the United States, USML is widely known as the [United States Munitions List](https://www.law.cornell.edu/wex/united_states_munitions_list). There is no technical conflict, but web searches for "USML" will mostly find export law, and some workplace filters may react to the word. The question was raised on December 22, 2026, and I continued without changing the name, so USML stays for now. It should be written "USML language" in titles, and looked at once more before the first release, while changing it is still cheap. No trademark search has been done.

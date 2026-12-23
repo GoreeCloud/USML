@@ -5,37 +5,99 @@ use color
 use fonts
 use layout
 use parser
+use rows
 use scene
 use syntax
 
-pub struct View { pub width: Float, pub height: Float, pub dark: Bool, pub accent: Text, pub page: Int }
+pub struct View { pub width: Float, pub height: Float, pub dark: Bool, pub accent: Text, pub page: Int, pub data: Text }
 pub struct Result { pub scene: scene.Scene, pub issues: List[syntax.Issue], pub fonts: fonts.Fonts, pub accent: Text, pub pages: List[Text] }
 
-pub fn view(width: Float, height: Float) -> View = View { width: width, height: height, dark: false, accent: "", page: 0 }
-pub fn run(src: Text, v: View, f: fonts.Fonts) -> Result {
+pub fn view(width: Float, height: Float) -> View = View { width: width, height: height, dark: false, accent: "", page: 0, data: "" }
+// A file with its styles, components and data in place, ready to be laid out at any width.
+pub struct Plan { pub file: syntax.File, pub page: syntax.Node, pub issues: List[syntax.Issue], pub pages: List[Text], pub ok: Bool }
+pub fn plan(src: Text, v: View) -> Plan {
     let p = parser.parse(src)
     var file = p.file
     if v.accent != "" { file.accent = v.accent }
     var issues = p.issues
-    let nothing = scene.Scene { ops: [], spots: [], w: v.width, h: v.height }
+    if v.data != "" { rows.replace(var file, v.data, var issues) }
     let titles = file.pages.map(fn(n) = syntax.plain(n.text))
     if color.named(file, "accent", false) < 0 {
         syntax.note(var issues, "error", "color", syntax.none_at(), "there is no accent named `{file.accent}`", "neutral, iris, lagoon, ember, moss, or a color such as #b13571")
         file.accent = "neutral"
     }
-    if v.page >= file.pages.len { return Result { scene: nothing, issues: issues, fonts: f, accent: file.accent, pages: titles } }
+    if v.page >= file.pages.len {
+        let none = syntax.Node { kind: "page", styles: [], text: [], has_text: false, args: [], body: [], at: syntax.none_at(), id: 0 }
+        return Plan { file: file, page: none, issues: issues, pages: titles, ok: false }
+    }
     let b = build.page(file, v.page)
     for i in b.issues { issues.push(i) }
     unused(file, src, var issues)
-    var e = layout.Env { fonts: f, file: file, dark: v.dark, page_w: v.width, page_h: v.height, issues: issues, work: 0 }
-    let s = scene.of(var e, layout.page(var e, b.page))
-    return Result { scene: s, issues: e.issues.sorted_by(fn(a, c) = a.at.line < c.at.line or (a.at.line == c.at.line and a.at.col < c.at.col)), fonts: f, accent: file.accent, pages: titles }
+    return Plan { file: file, page: b.page, issues: issues, pages: titles, ok: true }
+}
+pub fn draw(p: Plan, v: View, f: fonts.Fonts) -> Result {
+    if not p.ok { return Result { scene: scene.Scene { ops: [], spots: [], w: v.width, h: v.height }, issues: p.issues, fonts: f, accent: p.file.accent, pages: p.pages } }
+    var e = layout.Env { fonts: f, file: p.file, dark: v.dark, page_w: v.width, page_h: v.height, issues: p.issues, work: 0 }
+    let s = scene.of(var e, layout.page(var e, p.page))
+    return Result { scene: s, issues: e.issues.sorted_by(fn(a, c) = a.at.line < c.at.line or (a.at.line == c.at.line and a.at.col < c.at.col)), fonts: f, accent: p.file.accent, pages: p.pages }
+}
+pub fn run(src: Text, v: View, f: fonts.Fonts) -> Result = draw(plan(src, v), v, f)
+
+// Every Width: where a layout stops working, to the point.
+pub struct Range { pub from: Int, pub to: Int, pub issue: syntax.Issue }
+fn key(i: syntax.Issue) -> Text = "{i.at.line} {i.at.col} {i.code}"
+fn depends_on_width(i: syntax.Issue) -> Bool = ["overflow", "tight", "target", "cut"].contains(i.code)
+fn at_width(p: Plan, v: View, f: fonts.Fonts, w: Int) -> List[syntax.Issue] {
+    var own = v
+    own.width = to_float(w)
+    return draw(p, own, f).issues.filter(depends_on_width)
+}
+// Looks at every `step`th width from `low` to `high`, and then finds the exact ends of each range in between.
+pub fn widths(p: Plan, v: View, f: fonts.Fonts, low: Int, high: Int, step: Int) -> List[Range] {
+    var open: Map[Text, Range] = Map.new()
+    var out: List[Range] = []
+    var w = low
+    var before = low
+    while true {
+        let now = at_width(p, v, f, w)
+        var here: Set[Text] = Set.new()
+        for i in now {
+            let k = key(i)
+            here.add(k)
+            if not open.has(k) { open.set(k, Range { from: if w == low { low } else { edge(p, v, f, before, w, k, true) }, to: w, issue: i }) }
+        }
+        for r in open.values() {
+            let k = key(r.issue)
+            if here.has(k) { continue }
+            var done = r
+            done.to = edge(p, v, f, before, w, k, false)
+            out.push(done)
+            open.remove(k)
+        }
+        if w >= high { break }
+        before = w
+        w = if w + step > high { high } else { w + step }
+    }
+    for r in open.values() { var done = r; done.to = high; out.push(done) }
+    return out.sorted_by(fn(a, b) = a.from < b.from or (a.from == b.from and a.issue.at.line < b.issue.at.line))
+}
+// Between a width without a problem and one with it (or the other way round), the first with it, or the last.
+fn edge(p: Plan, v: View, f: fonts.Fonts, left: Int, right: Int, k: Text, starts: Bool) -> Int {
+    var a = left
+    var b = right
+    while b - a > 1 {
+        let mid = (a + b) / 2
+        let there = at_width(p, v, f, mid).any(fn(i) = key(i) == k)
+        if there == starts { b = mid } else { a = mid }
+    }
+    return if starts { b } else { a }
 }
 fn names_in(items: List[syntax.Item], var used: Set[Text]) {
     for i in items {
         match i {
             Child(n) => { used.add(n.kind); for s in n.styles { used.add(s.name) }; names_in(n.body, var used) }
             When(t, a, b) => { names_in(a, var used); names_in(b, var used) }
+            Each(l) => { used.add("data " + l.data); names_in(l.body, var used); names_in(l.empty, var used) }
             _ => {}
         }
     }
@@ -45,6 +107,7 @@ fn unused(f: syntax.File, src: Text, var issues: List[syntax.Issue]) {
     for p in f.pages { names_in([syntax.Item.Child(p)], var used) }
     for c in f.components { names_in(c.root, var used) }
     for s in f.styles { if not used.has(s.name) { syntax.note(var issues, "warning", "unused", s.at, "the style `{s.name}` is never used", "") } }
+    for d in f.data { if not used.has("data " + d.name) { syntax.note(var issues, "warning", "unused", d.at, "the data `{d.name}` is never used", "") } }
     for c in f.components { if not used.has(c.name) { syntax.note(var issues, "warning", "unused", c.at, "the component `{c.name}` is never used", "") } }
 }
 pub fn errors(l: List[syntax.Issue]) -> Int = l.filter(fn(i) = i.level == "error").len

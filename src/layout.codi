@@ -19,12 +19,14 @@ pub struct Look {
     pub fill: Int, pub ink: Int, pub stroke: Float, pub stroke_color: Int, pub radius: Float, pub shadow: Int
     pub size: Float, pub face: Int, pub lead: Float, pub lines: Int
     pub level: Int, pub label: Text, pub alt: Text, pub hint: Text, pub words: Text, pub value: Float
-    pub icon: Text, pub on: Bool, pub disabled: Bool, pub decorative: Bool, pub action: Text, pub to: Text, pub lang: Text, pub name: Text
+    pub icon: Text, pub on: Bool, pub disabled: Bool, pub decorative: Bool, pub action: Text, pub to: Text, pub lang: Text, pub name: Text, pub options: List[Text]
 }
+// Some words of one style on one line of a text. `kid` says which part of the text they came from.
+pub struct Piece { pub text: Text, pub x: Float, pub line: Int, pub w: Float, pub face: Int, pub ink: Int, pub kid: Int }
 // A laid-out element. `x` and `y` count from its parent.
 pub struct Box {
     pub el: build.El, pub look: Look, pub x: Float, pub y: Float, pub w: Float, pub h: Float
-    pub ink: Int, pub behind: Int, pub around: Int, pub under: Int, pub lines: List[Text], pub kids: List[Box], pub offered: Float
+    pub ink: Int, pub behind: Int, pub around: Int, pub under: Int, pub lines: List[Text], pub pieces: List[Piece], pub kids: List[Box], pub offered: Float
 }
 struct Ready { el: build.El, look: Look, offered: Float }
 pub struct Env { pub fonts: fonts.Fonts, pub file: syntax.File, pub dark: Bool, pub page_w: Float, pub page_h: Float, pub issues: List[syntax.Issue], pub work: Int }
@@ -103,7 +105,7 @@ fn defaults(e: Env, el: build.El, behind: Int) -> Look {
         flow: "column", ax: "", ay: "", spread: false, px: "", py: "", wrap: false, columns: 1, fit: 0.0, span: 1,
         fill: 0, ink: -1, stroke: 0.0, stroke_color: 0, radius: 0.0, shadow: 0,
         size: 16.0, face: 0, lead: 1.55, lines: 0, level: 2, label: "", alt: "", hint: "", words: "", value: 0.0,
-        icon: "", on: false, disabled: false, decorative: false, action: "", to: "", lang: "", name: "",
+        icon: "", on: false, disabled: false, decorative: false, action: "", to: "", lang: "", name: "", options: [],
     }
     let c = fn(n: Text) = color.named(e.file, n, e.dark)
     match el.kind {
@@ -115,6 +117,11 @@ fn defaults(e: Env, el: build.El, behind: Int) -> Look {
         "grid" => { l.flow = "grid"; l.columns = 2; l.gap = 16.0 }
         "form" => l.gap = 20.0
         "link" => { l.ink = c("accent"); l.face = 1 }
+        "strong" => l.face = 1
+        "table" => l.flow = "table"
+        "head" => l.flow = "row"
+        "line" => l.flow = "row"
+        "cell" => { l.flow = "row"; l.gap = 8.0; l.top = 12.0; l.bottom = 12.0 }
         "button" => {
             l.face = 1
             l.h = Size.Points(gcui.CONTROL)
@@ -139,7 +146,7 @@ fn defaults(e: Env, el: build.El, behind: Int) -> Look {
             l.gap = 6.0
         }
         "field" => { l.radius = gcui.radius("sm"); l.fill = c("surface"); l.stroke = 1.0; l.stroke_color = c("outline") }
-        "toggle" => l.h = Size.Points(gcui.CONTROL)
+        "toggle" => {}
         "meter" => l.ink = c("accent")
         "divider" => { l.h = Size.Points(1.0); l.fill = c("outline-soft") }
         "image" => { l.fill = c("surface-tonal"); l.radius = gcui.radius("sm"); l.h = Size.Points(180.0); l.size = 14.0 }
@@ -183,7 +190,7 @@ fn look_of(var e: Env, el: build.El, behind: Int) -> Look {
             Some(r) => { if not catalog.fits(r, el.kind) { bad(var e, "property", p.at, "`{p.name}` has no effect on `{el.kind}`", "it works on {r.fits.split(",").join(", ").split("boxes").join("elements that hold others")}"); continue } }
         }
         if p.vals.len == 0 { continue }
-        if p.vals.len > 1 and not ["pad", "align", "place", "stroke", "columns"].contains(p.name) { bad(var e, "value", p.at, "`{p.name}` takes one value", "") }
+        if p.vals.len > 1 and not ["pad", "align", "place", "stroke", "columns", "options"].contains(p.name) { bad(var e, "value", p.at, "`{p.name}` takes one value", "") }
         apply(var e, el, var l, p, behind)
     }
     if l.disabled {
@@ -297,6 +304,10 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
         "label" => l.label = words(var e, p)
         "alt" => l.alt = words(var e, p)
         "hint" => l.hint = words(var e, p)
+        "options" => {
+            for x in p.vals { match x { Str(s) => l.options.push(syntax.plain(s)), _ => { bad(var e, "value", p.at, "each option is a text", "put it in double quotes"); return } } }
+            if l.options.len < 2 { bad(var e, "value", p.at, "a choice needs at least two options", "") }
+        }
         "source" => l.name = words(var e, p)
         "to" => l.to = words(var e, p)
         "lang" => l.lang = words(var e, p)
@@ -367,7 +378,12 @@ fn wish(var e: Env, r: Ready, room: Float, tight: Bool) -> Float {
     match l.w { Points(n) => return clamp_w(l, n), _ => {} }
     let pads = l.left + l.right
     var w = 0.0
-    if shows_text(r.el.kind) {
+    if r.el.kind == "text" and r.el.kids.len > 0 {
+        for k in runs(var e, r, room, 0) {
+            if tight { w = more(w, e.fonts.widest_word(k.text, k.face, l.size)) } else { w += k.w }
+        }
+        w += 0.5
+    } else if shows_text(r.el.kind) {
         if tight and l.lines == 0 and r.el.kind != "button" and r.el.kind != "badge" { w = e.fonts.widest_word(r.el.text, l.face, l.size) } else {
             for line in r.el.text.split("\n") { w = more(w, e.fonts.width(line, l.face, l.size)) }
             if tight and l.lines > 0 { w = less(w, l.size * 3.0) }
@@ -377,10 +393,15 @@ fn wish(var e: Env, r: Ready, room: Float, tight: Bool) -> Float {
         w += 0.5
     } else {
         match r.el.kind {
+            "choice" => {
+                var most = 0.0
+                for o in l.options { most = more(most, e.fonts.width(o, 1, 15.0) + 32.0) }
+                w = if tight { most + 28.0 } else { most * to_float(l.options.len) + 6.0 }
+            }
             "image" => w = 180.0
             "field" => w = 200.0
             "meter" => w = 120.0
-            "toggle" => w = e.fonts.width(r.el.text, 0, 16.0) + 68.0
+            "toggle" => w = (if tight { e.fonts.widest_word(r.el.text, 0, 16.0) } else { e.fonts.width(r.el.text, 0, 16.0) + 0.5 }) + SWITCH
             "space" => w = 0.0
             "divider" => w = 0.0
             _ => {
@@ -391,6 +412,8 @@ fn wish(var e: Env, r: Ready, room: Float, tight: Bool) -> Float {
                     w = more(w, n)
                     sum += n
                 }
+                // A table that is too narrow turns into labelled lines, so it can go a long way down.
+                if l.flow == "table" and tight { w = less(w, 220.0) }
                 if l.flow == "row" and not (tight and l.wrap) { w = sum + l.gap * to_float(if r.el.kids.len > 0 { r.el.kids.len - 1 } else { 0 }) }
                 if l.flow == "grid" and not tight { w = room - pads }
             }
@@ -441,7 +464,7 @@ fn lay(var e: Env, r: Ready, w: Float, h: Float, ink: Int, under: Int) -> Box {
     let l = r.look
     let mine = if l.ink >= 0 { l.ink } else { ink }
     let behind = if l.fill & 255 == 0 { under } else { color.over(l.fill, under) }
-    var b = Box { el: r.el, look: l, x: 0.0, y: 0.0, w: w, h: 0.0, ink: mine, behind: behind, around: ink, under: under, lines: [], kids: [], offered: r.offered }
+    var b = Box { el: r.el, look: l, x: 0.0, y: 0.0, w: w, h: 0.0, ink: mine, behind: behind, around: ink, under: under, lines: [], pieces: [], kids: [], offered: r.offered }
     e.work += 1
     if e.work > MOST { bad(var e, "size", none_at_top(), "this page takes too long to lay out", "nest fewer grids and `height: fill` parts inside each other"); return b }
     let inner = more(0.0, w - l.left - l.right)
@@ -454,29 +477,223 @@ fn lay(var e: Env, r: Ready, w: Float, h: Float, ink: Int, under: Int) -> Box {
             "row" => tall = row(var e, var b, kids, inner, room)
             "stack" => tall = stack(var e, var b, kids, inner, room)
             "grid" => tall = grid(var e, var b, kids, inner, room)
+            "table" => tall = table(var e, var b, kids, inner)
             _ => tall = column(var e, var b, kids, inner, room)
         }
     } else {
         match r.el.kind {
             "field" => tall = 66.0
-            "toggle" => tall = gcui.CONTROL
+            "choice" => tall = (if r.el.text == "" { 0.0 } else { 22.0 }) + if side_by_side(e, l, inner) { gcui.CONTROL } else { gcui.CONTROL * to_float(l.options.len) }
+            "toggle" => {
+                // The label goes on to more lines before it would ever reach the switch.
+                let left = more(1.0, inner - SWITCH)
+                b.lines = e.fonts.settle(r.el.text, 0, 16.0, left, false)
+                if left < e.fonts.widest_word(r.el.text, 0, 16.0) - 0.6 { cut(var e, r.el, r.el.text) }
+                tall = more(gcui.CONTROL, to_float(b.lines.len) * 24.0 + 12.0)
+            }
             "meter" => tall = if r.el.text == "" { 10.0 } else { 38.0 }
             "image" => { b.lines = e.fonts.wrap(l.alt, 0, l.size, more(inner - 24.0, 1.0), 3); tall = 180.0 }
-            "icon" => tall = 24.0
+            "icon" => tall = 0.0
             "divider" => tall = 1.0
             "space" => tall = 0.0
-            _ => {
-                b.lines = e.fonts.wrap(r.el.text, l.face, l.size, more(inner - icon_room(l), 1.0), if r.el.kind == "button" or r.el.kind == "badge" { 1 } else { l.lines })
-                tall = to_float(syntax.round(to_float(b.lines.len) * l.size * l.lead))
-                if inner - icon_room(l) < e.fonts.widest_word(r.el.text, l.face, l.size) - 0.6 and l.lines == 0 { warn(var e, "tight", r.el.at, "at {syntax.number(e.page_w)} points wide, this text is broken in the middle of a word", "give it more room, or a smaller size") }
+            "text" => {
+                if r.el.kids.len > 0 {
+                    b.pieces = flowed(var e, r, inner, mine)
+                    let n = if b.pieces.len == 0 { 1 } else { b.pieces[b.pieces.len - 1].line + 1 }
+                    tall = to_float(syntax.round(to_float(n) * l.size * l.lead))
+                } else { tall = lines(var e, var b, r, inner) }
             }
+            _ => tall = lines(var e, var b, r, inner)
         }
     }
+    check_labels(var e, r, inner)
     b.h = if h >= 0.0 { h } else { clamp_h(l, tall + l.top + l.bottom) }
     // A minimum height can leave space that `fill` and `align` should use.
     if h < 0.0 and b.h > tall + l.top + l.bottom + 0.01 and catalog.is_container(r.el.kind) and r.el.kids.len > 0 { return lay(var e, r, w, b.h, ink, under) }
     if h >= 0.0 and tall + l.top + l.bottom > h + 0.5 { warn(var e, "overflow", r.el.at, "at {syntax.number(e.page_w)} points wide, the content of this `{r.el.kind}` is {syntax.number(tall + l.top + l.bottom - h)} points too tall for it", "use min-height in place of height, or leave the height out") }
     return b
+}
+fn lines(var e: Env, var b: Box, r: Ready, inner: Float) -> Float {
+    let l = r.look
+    let k = r.el.kind
+    let room = more(inner - icon_room(l), 1.0)
+    let one = k == "button" or k == "badge"
+    b.lines = if one or l.lines > 0 { e.fonts.wrap(r.el.text, l.face, l.size, room, if one { 1 } else { l.lines }) } else { e.fonts.settle(r.el.text, l.face, l.size, room, k == "heading") }
+    if one and r.el.text != "" and b.lines[0] != r.el.text { cut(var e, r.el, r.el.text) }
+    if not one and inner - icon_room(l) < e.fonts.widest_word(r.el.text, l.face, l.size) - 0.6 and l.lines == 0 { warn(var e, "tight", r.el.at, "at {syntax.number(e.page_w)} points wide, this text is broken in the middle of a word", "give it more room, or a smaller size") }
+    return to_float(syntax.round(to_float(b.lines.len) * l.size * l.lead))
+}
+// The parts of a text, each in its own style, before they are broken into lines.
+fn runs(var e: Env, r: Ready, room: Float, ink: Int) -> List[Piece] {
+    let l = r.look
+    var out: List[Piece] = []
+    for i in 0..r.el.kids.len {
+        let k = ready(var e, r.el.kids[i], room, 0)
+        var heavy = k.look.face > 0 or l.face > 0
+        for p in k.el.props { if p.name == "weight" { heavy = k.look.face > 0 } }
+        let face = if not heavy { 0 } else if l.size >= 28.0 { 2 } else { 1 }
+        out.push(Piece { text: k.el.text, x: 0.0, line: 0, w: e.fonts.width(k.el.text, face, l.size), face: face, ink: if k.look.ink >= 0 { k.look.ink } else { ink }, kid: i })
+    }
+    return out
+}
+fn flowed(var e: Env, r: Ready, room: Float, ink: Int) -> List[Piece] {
+    let l = r.look
+    if l.lines > 0 { warn(var e, "value", r.el.at, "`lines` can't shorten a text made of parts yet", "") }
+    var out: List[Piece] = []
+    // A word can change style in the middle, as in **3:12**, so pieces are collected until there is a space.
+    var word: List[Piece] = []
+    var x = 0.0
+    var line = 0
+    var space = 0.0
+    var broken = false
+    for run in runs(var e, r, room, ink) {
+        let rows = run.text.split("\n")
+        for n in 0..rows.len {
+            if n > 0 { put(var out, var word, var x, var line, var space, room, var broken); line += 1; x = 0.0; space = 0.0 }
+            let parts = rows[n].split(" ")
+            for i in 0..parts.len {
+                if i > 0 { put(var out, var word, var x, var line, var space, room, var broken); space = e.fonts.width("  ", run.face, l.size) - e.fonts.width(" ", run.face, l.size) }
+                if parts[i] == "" { continue }
+                var p = run
+                p.text = parts[i]
+                p.w = e.fonts.width(parts[i], run.face, l.size)
+                word.push(p)
+            }
+        }
+    }
+    put(var out, var word, var x, var line, var space, room, var broken)
+    if broken { warn(var e, "tight", r.el.at, "at {syntax.number(e.page_w)} points wide, a word in this text is wider than the room it has", "give it more room, or a smaller size") }
+    return out
+}
+// Places one word, on a new line if it does not fit.
+fn put(var out: List[Piece], var word: List[Piece], var x: Float, var line: Int, var space: Float, room: Float, var broken: Bool) {
+    if word.len == 0 { return }
+    let w = word.fold(0.0, fn(a, p) = a + p.w)
+    if x > 0.0 and x + space + w > room + 0.01 { line += 1; x = 0.0; space = 0.0 }
+    if w > room + 0.6 { broken = true }
+    if x == 0.0 { space = 0.0 }
+    for i in 0..word.len {
+        var p = word[i]
+        let gap = if i == 0 { space } else { 0.0 }
+        let last = out.len - 1
+        // Words in the same style stay together, so underlines have no holes.
+        if last >= 0 and out[last].kid == p.kid and out[last].line == line and x > 0.0 {
+            out[last].text = out[last].text + (if gap > 0.0 { " " } else { "" }) + p.text
+            out[last].w += gap + p.w
+            x += gap + p.w
+            continue
+        }
+        x += gap
+        p.x = x
+        p.line = line
+        x += p.w
+        out.push(p)
+    }
+    word = []
+    space = 0.0
+}
+pub fn side_by_side(e: Env, l: Look, w: Float) -> Bool {
+    if l.options.len == 0 { return true }
+    let each = (w - 6.0) / to_float(l.options.len)
+    return l.options.all(fn(o) = e.fonts.width(o, 1, 15.0) + 20.0 <= each)
+}
+const COLUMN_GAP = 20.0
+// Columns are as wide as what is in them. A table that still does not fit becomes labelled lines, one block for each row.
+fn table(var e: Env, var b: Box, rows: List[Ready], inner: Float) -> Float {
+    var cells: List[List[Ready]] = []
+    var low: List[Float] = []
+    var high: List[Float] = []
+    var heads: List[syntax.Node] = []
+    for r in rows {
+        var own: List[Ready] = []
+        for k in r.el.kids {
+            let c = ready(var e, k, inner, b.behind)
+            let i = own.len
+            if i == low.len { low.push(24.0); high.push(24.0) }
+            low[i] = more(low[i], wish(var e, c, inner, true))
+            high[i] = more(high[i], wish(var e, c, inner, false))
+            own.push(c)
+        }
+        if r.el.kind == "head" { for c in own { for t in c.el.kids { if t.kind == "text" { heads.push(t); break } } } }
+        cells.push(own)
+    }
+    for i in 0..rows.len { if cells[i].len != low.len { warn(var e, "table", rows[i].el.at, "this row has {cells[i].len} cells, but the table has {low.len} columns", "") } }
+    let space = inner - COLUMN_GAP * to_float(if low.len > 0 { low.len - 1 } else { 0 })
+    var y = 0.0
+    if sum(low) > space { return labelled(var e, var b, rows, cells, heads, inner) }
+    var w: List[Float] = []
+    let most = sum(high)
+    let least = sum(low)
+    for i in 0..low.len { w.push(if most <= space { high[i] + (space - most) * high[i] / most } else { low[i] + (space - least) * (high[i] - low[i]) / (most - least) }) }
+    for i in 0..rows.len {
+        var line = empty_box(rows[i], inner, b)
+        var tall = 0.0
+        for c in 0..cells[i].len { let box = lay(var e, cells[i][c], w[c], -1.0, b.ink, b.behind); tall = more(tall, box.h); line.kids.push(box) }
+        var x = 0.0
+        for c in 0..line.kids.len {
+            if line.kids[c].h < tall { line.kids[c] = lay(var e, cells[i][c], w[c], tall, b.ink, b.behind) }
+            line.kids[c].x = x
+            x += w[c] + COLUMN_GAP
+        }
+        line.x = b.look.left
+        line.y = b.look.top + y
+        line.h = tall
+        y += tall
+        b.kids.push(line)
+    }
+    return y
+}
+fn empty_box(r: Ready, w: Float, parent: Box) -> Box = Box { el: r.el, look: r.look, x: 0.0, y: 0.0, w: w, h: 0.0, ink: parent.ink, behind: parent.behind, around: parent.ink, under: parent.behind, lines: [], pieces: [], kids: [], offered: w }
+fn labelled(var e: Env, var b: Box, rows: List[Ready], cells: List[List[Ready]], heads: List[syntax.Node], inner: Float) -> Float {
+    var side = 0.0
+    for h in heads { let k = ready(var e, h, inner, b.behind); side = more(side, wish(var e, k, inner, false)) }
+    side = less(side, inner * 0.4)
+    let from = if heads.len > 0 { side + COLUMN_GAP } else { 0.0 }
+    var y = 0.0
+    for i in 0..rows.len {
+        if rows[i].el.kind == "head" { continue }
+        var line = empty_box(rows[i], inner, b)
+        var at = 10.0
+        for c in 0..cells[i].len {
+            var cell = cells[i][c]
+            cell.look.top = 4.0
+            cell.look.bottom = 4.0
+            cell.look.ax = "start"
+            var box = lay(var e, cell, more(1.0, inner - from), -1.0, b.ink, b.behind)
+            box.x = from
+            box.y = at
+            if c < heads.len {
+                let k = ready(var e, heads[c], side, b.behind)
+                var name = lay(var e, k, side, -1.0, b.ink, b.behind)
+                name.y = at + 4.0 + 3.0
+                line.kids.push(name)
+                box.h = more(box.h, name.h + 8.0)
+            }
+            line.kids.push(box)
+            at += box.h
+        }
+        line.x = b.look.left
+        line.y = b.look.top + y
+        line.h = at + 10.0
+        y += line.h
+        b.kids.push(line)
+    }
+    return y
+}
+// The switch and the space beside it.
+pub const SWITCH = 68.0
+// Text that is shortened or runs out of its element is lost to the reader, so it counts as not fitting.
+fn cut(var e: Env, el: build.El, text: Text) { warn(var e, "cut", el.at, "at {syntax.number(e.page_w)} points wide, \"{text}\" does not fit in this `{el.kind}`", "give it more room, or use fewer words") }
+fn check_labels(var e: Env, r: Ready, w: Float) {
+    let l = r.look
+    let k = r.el.kind
+    if k == "field" {
+        if e.fonts.width(r.el.text, 1, 13.0) > w + 0.75 { cut(var e, r.el, r.el.text) }
+        if l.words == "" and e.fonts.width(l.hint, 0, 16.0) > w - 28.0 + 0.75 { cut(var e, r.el, l.hint) }
+    } else if k == "meter" { if e.fonts.width(r.el.text, 0, 14.0) > w - e.fonts.width("{syntax.number(l.value)}%", 1, 14.0) - 12.0 + 0.75 { cut(var e, r.el, r.el.text) } } else if k == "choice" {
+        if e.fonts.width(r.el.text, 1, 13.0) > w + 0.75 { cut(var e, r.el, r.el.text) }
+        if not side_by_side(e, l, w) { for o in l.options { if e.fonts.width(o, 0, 16.0) > w - 34.0 + 0.75 { cut(var e, r.el, o); break } } }
+    }
 }
 fn too_wide(var e: Env, b: Box, extra: Float) {
     if extra > 0.75 { warn(var e, "overflow", b.el.at, "at {syntax.number(e.page_w)} points wide, the content of this `{b.el.kind}` is {syntax.number(extra)} points too wide for it", "let a part `fill`, use `wrap: yes`, or change the flow: when width < 600 \{ flow: column \}") }

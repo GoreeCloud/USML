@@ -52,7 +52,7 @@ fn step(var l: Lexer) {
     if digit(c) or (c == 45 and digit(peek(l, 1))) { number(var l); return }
     if c == 34 { string(var l); return }
     if c == 35 { color(var l); return }
-    for s in ["<=", ">=", "==", "!=", "\{", "\}", "(", ")", ":", ";", ",", "<", ">", "=", "|"] {
+    for s in ["<=", ">=", "==", "!=", "\{", "\}", "(", ")", ":", ";", ",", "<", ">", "=", "|", "."] {
         if l.at + s.len <= l.src.len and l.src.slice(l.at, l.at + s.len) == s {
             l.at += s.len
             add(var l, from, Tok.Sign(s))
@@ -115,7 +115,7 @@ fn string(var l: Lexer) {
             let open = l.at
             l.at += 1
             let name = l.at
-            while letter(peek(l, 0)) or digit(peek(l, 0)) or peek(l, 0) == 45 { l.at += 1 }
+            while letter(peek(l, 0)) or digit(peek(l, 0)) or peek(l, 0) == 45 or (peek(l, 0) == 46 and l.at > name) { l.at += 1 }
             if peek(l, 0) != 125 or name == l.at {
                 bad(var l, open, "expected a name between \{ and \}", "write \\\{ for a plain brace")
                 start = l.at

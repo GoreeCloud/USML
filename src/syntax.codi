@@ -29,13 +29,17 @@ pub struct Arg { pub name: Text, pub val: Val, pub at: At }
 pub struct Node {
     pub kind: Text, pub styles: List[Arg], pub text: List[Part], pub has_text: Bool, pub args: List[Arg], pub body: List[Item], pub at: At, pub id: Int
 }
-pub enum Item { Set(Prop), Child(Node), When(List[Test], List[Item], List[Item]), Slot(At) }
+pub enum Item { Set(Prop), Child(Node), When(List[Test], List[Item], List[Item]), Slot(At), Each(Loop) }
+// `each name in data when tests { body } else { empty }`
+pub struct Loop { pub name: Text, pub data: Text, pub tests: List[Test], pub body: List[Item], pub empty: List[Item], pub at: At }
+// Rows of values under typed column names.
+pub struct Data { pub name: Text, pub columns: List[Param], pub rows: List[List[Val]], pub at: At }
 pub struct Style { pub name: Text, pub body: List[Item], pub at: At }
 pub struct Param { pub name: Text, pub kind: Text, pub value: Val, pub required: Bool, pub at: At }
 pub struct Component { pub name: Text, pub params: List[Param], pub root: List[Item], pub at: At }
 pub struct Color { pub name: Text, pub light: Int, pub dark: Int, pub at: At }
 pub struct File {
-    pub accent: Text, pub colors: List[Color], pub styles: List[Style], pub components: List[Component], pub pages: List[Node]
+    pub accent: Text, pub colors: List[Color], pub styles: List[Style], pub components: List[Component], pub data: List[Data], pub pages: List[Node]
 }
 
 pub fn none_at() -> At = At { line: 0, col: 0, len: 0 }
@@ -60,6 +64,9 @@ pub fn show(v: Val) -> Text = match v {
     Ref(n) => "\{{n}\}"
 }
 pub fn show_all(vals: List[Val]) -> Text = vals.map(show).join(" ")
+pub fn kind_of(v: Val) -> Text = match v { Str(s) => "text", Num(n) => "number", Hex(h) => "color", Word(w) => if w == "yes" or w == "no" { "yesno" } else { "word" }, Ref(n) => "", _ => "length" }
+// Whether a value suits a parameter or a column. A color can also be a name.
+pub fn suits(v: Val, kind: Text) -> Bool { let k = kind_of(v); return k == "" or k == kind or (kind == "color" and k == "word") }
 // A number without a needless ".0", and with at most two decimals.
 pub fn number(n: Float) -> Text {
     let cents = round(n * 100.0)

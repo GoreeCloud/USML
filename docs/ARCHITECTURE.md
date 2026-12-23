@@ -1,6 +1,6 @@
 # Architecture
 
-Internal document revision: rev.1. External document version: 0.1.0. Last edited: 2026-12-23T00:58:00+00:00.
+Internal document revision: rev.2. External document version: 0.2.0. Last edited: 2026-12-23T01:21:54+00:00.
 
 ```text
 source ─ lexer ─ parser ─ build ─ layout ─ scene ─┬─ raster ─ png
@@ -14,14 +14,16 @@ source ─ lexer ─ parser ─ build ─ layout ─ scene ─┬─ raster ─ 
 | `syntax` | The tree, and the messages about it |
 | `lexer`, `parser` | Text to tree. They go on after a mistake, so one run shows them all |
 | `catalog` | Every element and property. The checker, `usml catalog` and the specification all use it |
-| `build` | Puts styles and components in place, and settles `when` once the room is known |
+| `rows` | Checks live JSON data against a file's columns, and puts it in place |
+| `build` | Puts styles, components and rows in place, and settles `when` once the room is known |
 | `gcui` | Colors, spacing, corners and breakpoints, generated from `gc.tokens.json` in GC UI |
 | `color` | Mixing, contrast and matching inks |
 | `fonts`, `fontdata` | Measures and breaks text with the built-in font |
 | `layout` | Places every element |
 | `scene` | A flat list of five kinds of shape, the accessibility tree, and the checks on what people will see |
 | `raster`, `png`, `svg` | Pixels and files |
-| `engine` | The whole path, shared by the command and the web build |
+| `tidy` | The formatter. It compares every word before and after, and leaves the file alone if anything would change |
+| `engine` | The whole path, shared by the command and the web build, and Every Width |
 | `main`, `web` | The two ways in |
 
 ## Choices
@@ -36,6 +38,8 @@ source ─ lexer ─ parser ─ build ─ layout ─ scene ─┬─ raster ─ 
 
 **Two passes at most, with a limit.** Widths are settled first and heights second. Parts that fill a height are placed again once that height is known. A work limit stops files that nest this without end.
 
+**Every Width reuses the plan.** A file is read and built once, and then only laid out again for each width. The command tries all 1,281 widths. The workspace tries every twelfth and then finds the exact ends of each range, so it can miss trouble that lasts fewer than twelve points.
+
 ## Where USML ends
 
 | Project | Job | Relation |
@@ -47,6 +51,6 @@ source ─ lexer ─ parser ─ build ─ layout ─ scene ─┬─ raster ─ 
 
 ## Workarounds to remove
 
-- `web/cc.sh` adds typed input to Codi's web build, which 0.0.6 lacks.
-- `fonts.codi` puts a throwaway key in each map, because Codi 0.0.6 can lose the first whole-number key.
+- `web/cc.sh` adds typed input to Codi's web build, which 0.0.7 still lacks.
+- `fonts.codi` puts a throwaway key in each map, because Codi 0.0.6 and 0.0.7 can lose the first whole-number key.
 - `tools/assets.py` is Python because Codi can't read font files yet. It only runs when the font or icons change.

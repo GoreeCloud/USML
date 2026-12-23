@@ -1,6 +1,6 @@
 # Competitive objectives
 
-Internal document revision: rev.1. External document version: 0.1.0. Last edited: 2026-12-23T00:58:00+00:00.
+Internal document revision: rev.2. External document version: 0.2.0. Last edited: 2026-12-23T01:21:54+00:00.
 
 What people say is wrong with today's options, and what USML has to do about it. "Done" means the test suite covers it.
 
@@ -8,11 +8,13 @@ What people say is wrong with today's options, and what USML has to do about it.
 | --- | --- | --- | --- |
 | Making things fill the available height is the hardest part of sizing in CSS | [State of CSS 2026, read by Patrick Brosset](https://patrickbrosset.com/articles/2026-08-07-state-of-css-2026/) | `height: fill` works at any depth | Done |
 | Choosing between Grid and Flexbox is confusing, and alignment is hard to remember | Same | One `flow` property, and one `align` that names places on the screen | Done |
-| Too many layout systems, properties and units | Same | One layout model, 39 properties, three units | Done |
+| Too many layout systems, properties and units | Same | One layout model, 40 properties, three units | Done |
 | Contrast has to be checked by hand and breaks when colors change | Same | Contrast is a compile error, and fills choose their ink | Done |
 | Light and dark themes are hard | Same | Every theme color has both values, and both are checked | Done |
 | Browsers behave differently, the largest complaint overall | Same | One engine and one font, with identical pixels in the tests | Done for native and web |
 | A value is overridden and nobody knows from where | Common experience, not sourced | No cascade, and `usml why` | Done |
+| Nobody knows at which width a layout breaks until someone sees it | Common experience, not sourced | Every Width finds the exact range | Done |
+| Wide tables break small screens | Common experience, not sourced | Tables turn into labelled lines by themselves | Done |
 | Animating to an automatic height is hard | State of CSS 2026 | Motion between any two layouts | Phase 3 |
 
 ## Other projects worth learning from

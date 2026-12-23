@@ -17,10 +17,10 @@ pub struct Spot {
 }
 pub struct Scene { pub ops: List[Op], pub spots: List[Spot], pub w: Float, pub h: Float }
 
-struct Walk { ops: List[Op], spots: List[Spot], level: Int, depth: Int, ids: Map[Text, Int] }
+struct Walk { ops: List[Op], spots: List[Spot], level: Int, depth: Int, ids: Map[Text, Int], head: Bool }
 
 pub fn of(var e: layout.Env, root: layout.Box) -> Scene {
-    var w = Walk { ops: [], spots: [], level: 0, depth: 0, ids: Map.new() }
+    var w = Walk { ops: [], spots: [], level: 0, depth: 0, ids: Map.new(), head: false }
     visit(var e, var w, root, 0.0, 0.0)
     return Scene { ops: w.ops, spots: w.spots, w: root.w, h: root.h }
 }
@@ -57,6 +57,9 @@ fn role(kind: Text, label: Text) -> Text = match kind {
     "field" => "text field"
     "icon" => if label == "" { "" } else { "image" }
     "badge" => "text"
+    "head" => "row"
+    "line" => "row"
+    "choice" => "radio group"
     "divider" => ""
     "space" => ""
     _ => kind
@@ -70,10 +73,13 @@ fn check(var e: layout.Env, var w: Walk, b: layout.Box, name: Text) {
         if l.lang == "" { syntax.note(var e.issues, "warning", "lang", at, "this page does not say which language it is in", "add lang: \"en\", so screen readers pronounce it properly") }
     }
     if k == "image" and l.alt == "" and not l.decorative { syntax.note(var e.issues, "error", "alt", at, "this image says nothing to people who can't see it", "add alt: \"what it shows\", or decorative: yes") }
-    if ["button", "link", "field", "toggle", "meter"].contains(k) and name == "" { syntax.note(var e.issues, "error", "name", at, "this {k} has no name", if k == "button" { "a button that shows only an icon needs label: \"what it does\"" } else { "write its name after `{k}`, or add label: \"...\"" }) }
-    if ["button", "field", "toggle"].contains(k) and (b.h < gcui.TOUCH or b.w < gcui.TOUCH) { syntax.note(var e.issues, "warning", "target", at, "this {k} is {syntax.number(b.w)} by {syntax.number(b.h)} points, too small to touch reliably", "make it at least 44 by 44") }
+    if ["button", "link", "field", "toggle", "meter", "choice", "table"].contains(k) and name == "" { syntax.note(var e.issues, "error", "name", at, "this {k} has no name", if k == "button" { "a button that shows only an icon needs label: \"what it does\"" } else { "write its name after `{k}`, or add label: \"...\"" }) }
+    if ["button", "field", "toggle", "choice"].contains(k) and (b.h < gcui.TOUCH or b.w < gcui.TOUCH) { syntax.note(var e.issues, "warning", "target", at, "this {k} is {syntax.number(b.w)} by {syntax.number(b.h)} points, too small to touch reliably", "make it at least 44 by 44") }
     if k == "button" and l.action == "" { syntax.note(var e.issues, "warning", "action", at, "this button does nothing", "add action: name-of-the-action") }
     if k == "link" and l.to == "" { syntax.note(var e.issues, "warning", "action", at, "this link leads nowhere", "add to: \"...\"") }
+    if k == "choice" {
+        if l.options.len == 0 { syntax.note(var e.issues, "error", "value", at, "this choice has nothing to choose from", "add options: \"One\" \"Two\"") } else if l.words != "" and not l.options.contains(l.words) { syntax.note(var e.issues, "error", "value", at, "`{l.words}` is not one of the options", "") }
+    }
     if k == "heading" {
         if w.level > 0 and l.level > w.level + 1 { syntax.note(var e.issues, "warning", "outline", at, "this heading jumps from level {w.level} to level {l.level}", "screen reader users move by level, so use {w.level + 1}. `size` changes how it looks") }
         w.level = l.level
@@ -94,7 +100,7 @@ fn state(b: layout.Box) -> Text {
     if b.el.kind == "heading" { out.push("level {l.level}") }
     if b.el.kind == "toggle" { out.push(if l.on { "on" } else { "off" }) }
     if b.el.kind == "meter" { out.push("{syntax.number(l.value)}%") }
-    if l.words != "" { out.push("\"{l.words}\"") }
+    if b.el.kind == "choice" { for o in l.options { out.push(if o == l.words { "{o} chosen" } else { o }) } } else if l.words != "" { out.push("\"{l.words}\"") }
     if l.disabled { out.push("disabled") }
     if l.action != "" { out.push("does {l.action}") }
     if l.to != "" { out.push("to {l.to}") }
@@ -104,9 +110,9 @@ fn visit(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float)
     let l = b.look
     let x = left + b.x
     let y = top + b.y
-    let name = if l.label != "" { l.label } else if b.el.text != "" { b.el.text } else { l.alt }
+    let name = if l.label != "" { l.label } else if b.el.text != "" { b.el.text } else if b.pieces.len > 0 or b.el.kind == "text" { b.el.kids.map(fn(k) = syntax.plain(k.text)).join("") } else { l.alt }
     check(var e, var w, b, name)
-    let r = role(b.el.kind, l.label)
+    let r = if b.el.kind == "cell" and w.head { "column header" } else { role(b.el.kind, l.label) }
     let shown = r != "" and not l.decorative
     w.spots.push(Spot { id: b.el.id, depth: w.depth, kind: b.el.kind, role: if shown { r } else { "" }, name: name, state: state(b), at: b.el.at, x: x, y: y, w: b.w, h: b.h, props: b.el.props, offered: b.offered })
     if l.shadow > 0 {
@@ -115,17 +121,74 @@ fn visit(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float)
     match b.el.kind {
         "field" => field(var e, var w, b, x, y)
         "toggle" => toggle(var e, var w, b, x, y)
+        "choice" => choice(var e, var w, b, x, y)
+        "line" => { if b.y > 0.0 { op(var w, b, Paint.Panel, x, y, b.w, 1.0, 0.0, color.named(e.file, "outline-soft", e.dark)) } }
         "meter" => meter(var e, var w, b, x, y)
         "icon" => icon(var e, var w, b, l.name, x, y, less(b.w, b.h), b.ink)
         _ => {
             op(var w, b, Paint.Panel, x, y, b.w, b.h, l.radius, l.fill)
             if l.stroke > 0.0 { ring(var w, b, x, y, b.w, b.h, l.radius, l.stroke, l.stroke_color) }
-            text_in(var e, var w, b, x, y)
+            if b.pieces.len > 0 { pieces(var e, var w, b, x, y) } else { text_in(var e, var w, b, x, y) }
         }
     }
     if shown { w.depth += 1 }
+    if b.el.kind == "head" { w.head = true }
     for k in b.kids { visit(var e, var w, k, x, y) }
+    if b.el.kind == "head" { w.head = false }
     if shown { w.depth -= 1 }
+}
+// A text made of parts: each piece in its own style, and a stop for each link in it.
+fn pieces(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
+    let l = b.look
+    let line = l.size * l.lead
+    let inner = b.w - l.left - l.right
+    var seen = -1
+    for p in b.pieces {
+        // The line's own width decides where it starts when it is not aligned to the start.
+        var wide = 0.0
+        if l.ax == "center" or l.ax == "end" { for q in b.pieces { if q.line == p.line { wide = q.x + q.w } } }
+        let shift = if l.ax == "center" { (inner - wide) / 2.0 } else if l.ax == "end" { inner - wide } else { 0.0 }
+        let px = x + l.left + shift + p.x
+        let top = y + l.top + to_float(p.line) * line
+        words(var e, var w, b, p.text, px, top, p.face, l.size, l.lead, p.ink, b.behind)
+        let kid = b.el.kids[p.kid]
+        if kid.kind != "link" { continue }
+        op(var w, b, Paint.Panel, px, top + line * 0.5 + l.size * 0.48, p.w, if l.size >= 24.0 { 2.0 } else { 1.0 }, 0.0, p.ink)
+        if p.kid == seen { continue }
+        seen = p.kid
+        var to = ""
+        for i in kid.body { match i { Set(q) => { if q.name == "to" and q.vals.len > 0 { match q.vals[0] { Str(t) => to = syntax.plain(t), _ => {} } } }, _ => {} } }
+        if to == "" { syntax.note(var e.issues, "warning", "action", kid.at, "this link leads nowhere", "add to: \"...\"") }
+        w.spots.push(Spot { id: kid.id, depth: w.depth + 1, kind: "link", role: "link", name: syntax.plain(kid.text), state: if to == "" { "" } else { "to {to}" }, at: kid.at, x: px, y: top, w: p.w, h: line, props: [], offered: inner })
+    }
+}
+fn choice(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
+    let l = b.look
+    let c = fn(n: Text) = color.named(e.file, n, e.dark)
+    words(var e, var w, b, b.el.text, x, y, 1, 13.0, 1.4, b.ink, b.behind)
+    let top = y + if b.el.text == "" { 0.0 } else { 22.0 }
+    let quiet = l.disabled
+    if layout.side_by_side(e, l, b.w) {
+        op(var w, b, Paint.Panel, x, top, b.w, 44.0, 22.0, c("surface-tonal"))
+        let each = (b.w - 6.0) / to_float(l.options.len)
+        for i in 0..l.options.len {
+            let on = l.options[i] == l.words
+            let ox = x + 3.0 + each * to_float(i)
+            let ink = if quiet { c("text-soft") } else if on { c("on-accent") } else { c("text") }
+            if on { op(var w, b, Paint.Panel, ox, top + 3.0, each, 38.0, 19.0, if quiet { c("outline-soft") } else { c("accent") }) }
+            let wide = e.fonts.width(l.options[i], if on { 1 } else { 0 }, 15.0)
+            words(var e, var w, b, l.options[i], ox + (each - wide) / 2.0, top + 10.75, if on { 1 } else { 0 }, 15.0, 1.5, ink, if on { c("accent") } else { c("surface-tonal") })
+        }
+        return
+    }
+    for i in 0..l.options.len {
+        let on = l.options[i] == l.words
+        let oy = top + 44.0 * to_float(i)
+        ring(var w, b, x, oy + 11.0, 22.0, 22.0, 11.0, 2.0, if on { c("accent") } else { c("outline") })
+        if on { op(var w, b, Paint.Panel, x + 5.0, oy + 16.0, 12.0, 12.0, 6.0, c("accent")) }
+        let t = (e.fonts.wrap(l.options[i], 0, 16.0, b.w - 34.0, 1))[0]
+        words(var e, var w, b, t, x + 34.0, oy + 9.6, 0, 16.0, 1.55, if quiet { c("text-soft") } else { b.around }, b.behind)
+    }
 }
 fn less(a: Float, b: Float) -> Float = if a < b { a } else { b }
 fn ring(var w: Walk, b: layout.Box, x: Float, y: Float, wide: Float, high: Float, r: Float, width: Float, c: Int) {
@@ -171,7 +234,8 @@ fn field(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
 }
 fn toggle(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let l = b.look
-    words(var e, var w, b, b.el.text, x, y + (b.h - 24.8) / 2.0, 0, 16.0, 1.55, b.ink, b.behind)
+    let from = y + (b.h - to_float(b.lines.len) * 24.0) / 2.0
+    for i in 0..b.lines.len { words(var e, var w, b, b.lines[i], x, from + 24.0 * to_float(i), 0, 16.0, 1.5, b.ink, b.behind) }
     let sx = x + b.w - 52.0
     let sy = y + (b.h - 30.0) / 2.0
     let c = fn(n: Text) = color.named(e.file, n, e.dark)

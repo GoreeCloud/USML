@@ -8,8 +8,9 @@ use png
 use raster
 use scene
 use syntax
+use tidy
 
-fn at(src: Text, width: Float) -> engine.Result = engine.run("usml 0.1\npage \"T\" \{\nlang: \"en\"\n{src}\n\}", engine.view(width, 100.0), fonts.load())
+fn at(src: Text, width: Float) -> engine.Result = engine.run("usml 0.2\npage \"T\" \{\nlang: \"en\"\n{src}\n\}", engine.view(width, 100.0), fonts.load())
 fn notes(src: Text) -> Text = at(src, 600.0).issues.map(fn(i) = i.code).join(" ")
 fn first(src: Text) -> Text { let r = at(src, 600.0); return if r.issues.len == 0 { "" } else { r.issues[0].text } }
 fn hint(src: Text) -> Text { let r = at(src, 600.0); return if r.issues.len == 0 { "" } else { r.issues[0].help } }
@@ -28,7 +29,7 @@ test "reading a file" {
     expect parser.parse("page \"x\" \{\}").issues[0].text == "the file does not say which USML it is written in"
     expect parser.parse("usml 0.1\npage \"x\" \{\n  size: 12px\n  ] \n  text \"a\n\}\n").issues.len == 3
     expect parser.parse("").issues.len == 1
-    expect parser.parse("usml 0.2\npage \"x\" \{\}").issues.len == 1
+    expect parser.parse("usml 0.3\npage \"x\" \{\}").issues.len == 1
 }
 test "mistakes are named, with a way out" {
     expect first("buton \"x\"") == "there is no element named `buton`" and hint("buton \"x\"") == "did you mean `button`?"
@@ -49,6 +50,10 @@ test "what people need is checked" {
     expect notes("button \"x\" \{ action: a; height: 30 \}") == "target"
     expect notes("heading \"a\" \{ level: 1 \}\nheading \"b\" \{ level: 4 \}") == "outline"
     expect notes("text \"a\" \{ id: one \}\ntext \"b\" \{ id: one \}") == "id"
+}
+test "items belong in lists" {
+    expect notes("column \{ item \{ text \"x\" \} \}") == "outline"
+    expect notes("list \{ item \{ text \"x\" \} \}") == ""
 }
 test "a fill brings its own ink" {
     let r = at("column \{ fill: accent\n text \"x\" \}", 600.0)
@@ -128,4 +133,145 @@ test "pixels" {
     expect m.w == 20 and m.h == 100 and m.px[0] == 255 and m.px[15] == 16711680 and m.px[20 * 10] == 16711680
     let p = png.encode(m)
     expect p[1] == 80 and p.len < 600
+}
+
+// A whole file with one page, for tests that need more than what goes inside it.
+fn file(top: Text, inside: Text) -> Text = "usml 0.2\n{top}\npage \"T\" \{ lang: \"en\"\n{inside}\n\}"
+fn told(top: Text, inside: Text) -> Text { let r = engine.run(file(top, inside), engine.view(600.0, 1.0), fonts.load()); let bad = r.issues.filter(fn(i) = i.level == "error"); return if bad.len > 0 { bad[0].text } else if r.issues.len > 0 { r.issues[0].text } else { scene.outline(r.scene) } }
+const PETS = "data pets(name: text, age: number, tone: word = neutral) \{\n \"Rex\" 4\n \"Tib\" 11 warning\n \"Ada\" 2\n\}"
+
+test "repeating over data" {
+    expect told(PETS, "each p in pets \{ text \"\{p.number\}. \{p.name\}, \{p.age\}\" \}") == "page \"T\"\n  text \"1. Rex, 4\"\n  text \"2. Tib, 11\"\n  text \"3. Ada, 2\""
+    // Numbering starts again after `when` has chosen the rows.
+    expect told(PETS, "each p in pets when p.age < 10 \{ text \"\{p.number\} \{p.name\}\"\n when p.last \{ text \"end\" \} \}") == "page \"T\"\n  text \"1 Rex\"\n  text \"2 Ada\"\n  text \"end\""
+    expect told(PETS, "each p in pets when p.age > 50 \{ text \"x\" \} else \{ text \"No old pets\" \}") == "page \"T\"\n  text \"No old pets\""
+    expect told(PETS, "each p in pets \{ badge \"\{p.name\}\" \{ tone: \{p.tone\} \} \}").contains("Tib")
+    expect told(PETS, "each p in pest \{ text \"x\" \}") == "there is no data named `pest`"
+    expect told(PETS, "each p in pets \{ text \"\{p.nam\}\" \}") == "there is no parameter named `p.nam` here"
+    // A row's values stop at the end of `each`.
+    expect told(PETS, "each p in pets \{ space \}\ntext \"\{p.name\}\"") == "there is no parameter named `p.name` here"
+    expect told("data d(a: number) \{ \"one\" \}", "each x in d \{ space \}") == "`a` takes a number, but this is a text"
+    expect told("data d(a: number) \{ 1 2 \}", "each x in d \{ space \}") == "this row has 2 values, but there are only 1 columns"
+    expect parser.parse("usml 0.1\ndata d(a: number) \{ 1 \}\npage \"T\" \{\}").issues[0].text == "`data` came with USML 0.2, but this file says it is older"
+}
+test "live data replaces the sample rows" {
+    let f = fonts.load()
+    var v = engine.view(600.0, 1.0)
+    let src = file(PETS, "each p in pets \{ text \"\{p.name\} \{p.age\}\" \}")
+    v.data = "\{\"pets\": [\{\"name\": \"Zoë \\\"\{x\}\\\"\", \"age\": 3.5\}]\}"
+    // Braces in data are only text. They never name a parameter.
+    expect scene.outline(engine.run(src, v, f).scene) == "page \"T\"\n  text \"Zoë \"\{x\}\" 3.5\""
+    v.data = "\{\"pets\": [\{\"name\": \"Rex\", \"age\": \"old\"\}]\}"
+    expect engine.run(src, v, f).issues[0].text == "row 1 of `pets` in the data has a `age` that is not a number"
+    v.data = "\{\"pets\": [\{\"name\": \"Rex\"\}]\}"
+    expect engine.run(src, v, f).issues[0].text == "row 1 of `pets` in the data has no `age`"
+    v.data = "\{\"cats\": []\}"
+    expect engine.errors(engine.run(src, v, f).issues) == 1
+    v.data = "nonsense"
+    expect engine.errors(engine.run(src, v, f).issues) == 1
+    v.data = "\{\"pets\": []\}"
+    expect engine.run(src, v, f).issues.len == 0
+}
+test "text made of parts" {
+    expect told("", "text \{ \"Back at \"; strong \"3:12\"; \", \"; link \"why?\" \{ to: \"log\" \} \}") == "page \"T\"\n  text \"Back at 3:12, why?\"\n    link \"why?\" (to log)"
+    expect notes("text \{ \"Read \"; link \"this\" \}") == "action"
+    expect first("text \{ \"a\"; button \"b\" \{ action: c \} \}") == "`button` can't stand inside `text`"
+    expect first("column \{ \"loose\" \}") == "this text is not in an element"
+    expect first("button \"a\" \{ action: b; icon \"\" \{ name: close \} \}") == "`button` can't hold other elements"
+    // The same words take the same room, however they are cut into parts.
+    let whole = at("text \"one two three four five six seven\" \{ id: t \}", 120.0)
+    let cut = at("text \{ id: t; \"one two th\"; \"ree four\"; \" five six seven\" \}", 120.0)
+    expect spot(whole, "t") == spot(cut, "t")
+    // A comma stays with the word before it, even in another style.
+    let r = at("text \{ \"aaaa \"; strong \"bbbb\"; \", cccc\" \}", 78.0)
+    var lines: List[Text] = []
+    for o in r.scene.ops { match o.kind { Words => lines.push("{o.text}@{syntax.number(o.y)}"), _ => {} } }
+    expect lines.len == 4 and lines[1].split("@")[1] == lines[2].split("@")[1] and lines[0].split("@")[1] != lines[1].split("@")[1]
+}
+test "line endings" {
+    let f = fonts.load()
+    let t = "Every backup from the last thirty days can still be opened today"
+    let plain = f.wrap(t, 0, 16.0, 400.0, 0)
+    let even = f.settle(t, 0, 16.0, 400.0, true)
+    let gap = fn(l: List[Text]) = f.width(l[0], 0, 16.0) - f.width(l[1], 0, 16.0)
+    expect plain.len == 2 and even.len == 2 and gap(even) < gap(plain) and even.join(" ") == t
+    for w in [120.0, 180.0, 260.0, 333.0, 390.0, 470.0] {
+        let a = f.wrap(t, 0, 16.0, w, 0)
+        let b = f.settle(t, 0, 16.0, w, false)
+        expect a.len == b.len and b.join(" ") == t and b.all(fn(l) = f.width(l, 0, 16.0) <= w + 0.1)
+    }
+}
+test "tables" {
+    let rows = "table \"Pets\" \{ id: t; head \{ cell \"Name\"; cell \"Age\" \{ align: end \} \}\n each p in pets \{ line \{ cell \"\{p.name\}\"; cell \"\{p.age\}\" \{ align: end \} \} \} \}"
+    let says = told(PETS, rows)
+    expect says.starts_with("page \"T\"\n  table \"Pets\"\n    row\n      column header\n        text \"Name\"")
+    // Too narrow for its columns, each row becomes labelled lines, and nothing is lost.
+    let wide = "table \"T\" \{ head \{ cell \"Identification\"; cell \"Description\" \}\n line \{ cell \"Unquestionably\"; cell \"Straightforwardly\" \} \}"
+    let r = engine.run(file("", wide), engine.view(200.0, 1.0), fonts.load())
+    expect r.issues.filter(fn(i) = i.code == "overflow").len == 0
+    let text = scene.outline(r.scene)
+    for w in ["Identification", "Description", "Unquestionably", "Straightforwardly"] { expect text.contains(w) }
+    expect first("table \"T\" \{ text \"x\" \}") == "a table holds `head` and `line`, not `text`"
+    expect first("line \{ cell \"x\" \}") == "`line` only works inside `table`"
+    expect notes("table \"T\" \{ head \{ cell \"a\"; cell \"b\" \}\n line \{ cell \"x\" \} \}") == "table"
+}
+test "choices" {
+    let c = "choice \"Theme\" \{ id: c; options: \"Light\" \"Dark\"; value: \"Dark\" \}"
+    expect told("", c) == "page \"T\"\n  radio group \"Theme\" (Light, Dark chosen)"
+    expect box(c, "c") == "0 0 600 66"
+    expect first("choice \"Theme\" \{ options: \"Light\" \"Dark\"; value: \"Drak\" \}") == "`Drak` is not one of the options"
+    // Options that do not fit side by side go under each other.
+    expect box("column \{ width: 140\n choice \"T\" \{ id: c; options: \"Every morning\" \"Every evening\" \"Never\" \} \}", "c") == "0 0 140 154"
+}
+test "text that is cut counts as not fitting" {
+    let long = "Lock this computer when the screen turns off"
+    // A switch's label wraps and never runs under the switch.
+    let r = at("toggle \"{long}\" \{ id: t; on: yes; action: a \}", 200.0)
+    expect r.issues.len == 0
+    for o in r.scene.ops { match o.kind { Words => expect o.x + o.w <= 200.0 - 52.0, _ => {} } }
+    for src in ["button \"{long}\" \{ action: a; width: 100 \}", "badge \"{long}\" \{ width: 100 \}", "column \{ width: 100\n field \"{long}\" \}", "column \{ width: 100\n field \"A\" \{ hint: \"{long}\" \} \}", "column \{ width: 100\n meter \"{long}\" \{ value: 5 \} \}", "column \{ width: 100\n choice \"A\" \{ options: \"{long}\" \"B\" \} \}"] { expect notes(src) == "cut" }
+}
+test "Every Width finds the exact point" {
+    let src = file("", "row \{ button \"One\" \{ action: a; width: 200 \}\n button \"Two\" \{ action: a; width: 233 \} \}\ncolumn \{ when width > 500 and width < 520 \{ row \{ column \{ width: 900 \} \} \} \}")
+    let v = engine.view(600.0, 1.0)
+    for step in [1, 7] {
+        let all = engine.widths(engine.plan(src, v), v, fonts.load(), 320, 700, step).map(fn(r) = "{r.from}-{r.to}")
+        // Trouble of up to 0.75 points is rounding, not a mistake, so 432.25 is the true limit here.
+        expect all == ["320-432", "501-519"]
+    }
+}
+test "the formatter" {
+    let messy = "usml   0.2\ntheme\{accent:iris;x:#fff|#000\}\n\n\n\ndata d(a:text,b:word=y)\{\n\"one\"   z // c\n\"two and\"\n\}\npage \"P\"\{lang:\"en\"\nwhen width<600\{pad:4u\}else\{pad:8u\}\neach i in d\{text \"\{i.a\} // no\"\{color:\{i.b\}\}\}\n\}"
+    let tidied = try tidy.format(messy)
+    expect tidied == "usml 0.2\ntheme \{ accent: iris; x: #fff | #000 \}\n\ndata d(a: text, b: word = y) \{\n  \"one\"     z  // c\n  \"two and\"\n\}\npage \"P\" \{ lang: \"en\"\n  when width < 600 \{ pad: 4u \} else \{ pad: 8u \}\n  each i in d \{ text \"\{i.a\} // no\" \{ color: \{i.b\} \} \}\n\}\n"
+    expect (try tidy.format(tidied)) == tidied
+    expect (tidy.format("page \{") catch why { why }) == "a block is never closed"
+}
+
+// Looks at what is really painted, not at what the layout says about itself.
+fn collisions(src: Text, width: Float, f: fonts.Fonts) -> Text {
+    let r = engine.run(src, engine.view(width, 700.0), f)
+    var seen: List[scene.Op] = []
+    for o in r.scene.ops {
+        match o.kind {
+            Words => {
+                let home = r.scene.spots.filter(fn(s) = s.id == o.node)
+                if home.len == 0 or o.x < home[0].x - 0.6 or o.x + o.w > home[0].x + home[0].w + 0.8 { return "at {syntax.number(width)}, \"{o.text}\" leaves its element" }
+                for p in seen { if o.x < p.x + p.w - 0.1 and p.x < o.x + o.w - 0.1 and o.y - o.r * 0.7 < p.y and p.y - p.r * 0.7 < o.y { return "at {syntax.number(width)}, \"{o.text}\" touches \"{p.text}\"" } }
+                seen.push(o)
+            }
+            _ => {}
+        }
+    }
+    return ""
+}
+test "no words leave their element or touch each other" uses fs.read {
+    let f = fonts.load()
+    for name in ["hello", "home-server", "reader", "settings"] {
+        let src = try read_file("examples/{name}.usml")
+        for i in 0..65 {
+            let found = collisions(src, 320.0 + 20.0 * to_float(i), f)
+            if found != "" { fail "{name}: {found}" }
+        }
+    }
 }

@@ -1,28 +1,32 @@
-# USML 0.1 specification
+# USML 0.2 specification
 
-Internal document revision: rev.1. External document version: 0.1.0. Last edited: 2026-12-23T00:58:00+00:00.
+Internal document revision: rev.2. External document version: 0.2.0. Last edited: 2026-12-23T01:21:54+00:00.
 
-**Status: draft, implemented by `usml` 0.1.0-dev.1.** Where this document and the implementation differ, that is a bug in one of them.
+**Status: draft, implemented by `usml` 0.2.0-dev.1.** Where this document and the implementation differ, that is a bug in one of them.
 
 ## 1. Files
 
-A USML file is UTF-8 text with the extension `.usml`. The first line that is not blank or a comment is `usml 0.1`. Comments run from `//` to the end of the line.
+A USML file is UTF-8 text with the extension `.usml`. The first line that is not blank or a comment is `usml 0.2`. Files that say `usml 0.1` still work, but can't use what came later: `data`, `each` and text made of parts. Comments run from `//` to the end of the line.
 
-After that come any number of `theme`, `style`, `component` and `page` blocks, in any order. There must be at least one page.
+After that come any number of `theme`, `data`, `style`, `component` and `page` blocks, in any order. There must be at least one page.
 
 ```text
-file       = "usml" number { theme | style | component | page }
+file       = "usml" number { theme | data | style | component | page }
 theme      = "theme" "{" { name ":" value [ "|" value ] } "}"
+data       = "data" name "(" { name ":" type [ "=" value ] } ")" "{" { row } "}"
+row        = value { value }                         (one row on each line)
 style      = "style" name "{" { property | when } "}"
 component  = "component" Name [ "(" { name ":" type [ "=" value ] } ")" ] block
 page       = "page" [ text ] block
 element    = name { style-name } [ text ] [ block ]
 use        = Name [ "(" { name ":" value } ")" ] [ block ]
-block      = "{" { property | element | use | when | "slot" } "}"
+block      = "{" { property | element | text | use | when | each | "slot" } "}"
+each       = "each" name "in" name [ "when" test { "and" test } ] block [ "else" block ]
 property   = name ":" value { value }
 when       = "when" test { "and" test } block [ "else" ( block | when ) ]
-test       = [ "not" ] name [ ( "<" | "<=" | ">" | ">=" | "==" | "!=" ) value ]
-value      = number | number "u" | number "%" | name | color | text | "{" name "}"
+test       = [ "not" ] path [ ( "<" | "<=" | ">" | ">=" | "==" | "!=" ) value ]
+value      = number | number "u" | number "%" | name | color | text | "{" path "}"
+path       = name [ "." name ]
 ```
 
 Items end at the end of a line, or at `;`. Names use letters, digits, `_` and `-`. A name that starts with a capital letter is a component.
@@ -37,7 +41,7 @@ Items end at the end of a line, or at `;`. Names use letters, digits, `_` and `-
 | `accent` | A name. What it can be depends on the property |
 | `#166b4b` | A color with 3, 6 or 8 digits. The last two of 8 are how solid it is |
 | `"text"` | Text on one line. `\n` `\"` `\\` `\{` and `\}` stand for a new line, a quote, a backslash and braces |
-| `{name}` | A component's parameter, in a value or inside text. A bare name is never a parameter |
+| `{name}` `{row.name}` | A component's parameter or a value from a row, in a value or inside text. A bare name is never a parameter |
 
 There are no other units.
 
@@ -60,14 +64,16 @@ Each element says what something **is**. `flow` and the other properties say how
 | `page` | A whole page. Its text is the title |
 | `main` `nav` `header` `footer` `aside` | Landmarks that people can jump between |
 | `section` | A part of a page. It is a landmark if it has a `label` |
-| `form` `list` `item` | A form, a list and one entry in it |
+| `form` `list` `item` | A form, a list and one entry in it. An item goes straight inside its list |
+| `table` `head` `line` `cell` | A table, its headings, a row and a cell. The table's text is its name, for assistive technology |
 | `column` `row` `stack` `grid` | Arrangement only, with no meaning of its own |
 | `heading` `text` `link` `badge` | Words. A heading has a `level` from 1 to 6 |
-| `button` `field` `toggle` | Things to press, fill in and switch |
+| `strong` | Important words, inside `text` |
+| `button` `field` `toggle` `choice` | Things to press, fill in, switch and choose from |
 | `meter` `image` `icon` | An amount from 0 to 100, a picture and a small sign |
 | `divider` `space` | A line, and room that takes up what is left |
 
-An icon is decorative unless it has a `label`. In 0.1 an image is drawn as a panel with its description; packaged pictures come later.
+An icon is decorative unless it has a `label`. For now, an image is drawn as a panel with its description; packaged pictures come later.
 
 ## 5. Properties
 
@@ -92,22 +98,23 @@ An icon is decorative unless it has a `label`. In 0.1 an image is drawn as a pan
 | `stroke` | every element | Outline: a width and a color |
 | `radius` | every element | Corner rounding: sm md lg xl full, or points |
 | `shadow` | every element | 0 to 4, from GC UI elevation |
-| `size` | `heading`, `text`, `link`, `badge`, `button`, `icon` | Display title section heading body support label, or points |
-| `weight` | `heading`, `text`, `link` | Regular or semibold |
+| `size` | `heading`, `text`, `link`, `badge`, `button`, `icon`, `words` | Display title section heading body support label, or points |
+| `weight` | `heading`, `text`, `link`, `words` | Regular or semibold |
 | `lines` | `heading`, `text`, `link` | Most lines to show before shortening with … |
 | `level` | `heading` | 1 to 6, its place in the outline |
 | `label` | every element | The name that assistive technology reads |
 | `decorative` | `image`, `icon` | Says nothing, so assistive technology skips it |
 | `alt` | `image` | What the picture shows |
-| `action` | `button`, `toggle`, `field`, `form`, `item` | The name of what the host app should do |
+| `action` | `button`, `toggle`, `field`, `choice`, `form`, `item` | The name of what the host app should do |
 | `to` | `link`, `item` | Where a link leads |
 | `look` | `button` | Primary, secondary, quiet or danger |
 | `icon` | `button`, `badge` | A GC UI icon shown with the text |
 | `name` | `icon` | A GC UI icon |
-| `value` | `field`, `meter` | Text in a field, or 0 to 100 on a meter |
+| `value` | `field`, `meter`, `choice` | Text in a field, 0 to 100 on a meter, or the option that is chosen |
+| `options` | `choice` | What can be chosen, in order |
 | `hint` | `field` | Example shown while a field is empty |
 | `on` | `toggle` | Whether it starts switched on |
-| `disabled` | `button`, `field`, `toggle` | Visible, but can't be used |
+| `disabled` | `button`, `field`, `toggle`, `choice` | Visible, but can't be used |
 | `tone` | `badge`, `meter` | Neutral accent positive warning negative |
 | `source` | `image` | The name of a packaged picture |
 | `lang` | `page`, `text`, `section` | Language, such as en or es-MX |
@@ -130,6 +137,12 @@ This works at any depth. The parents need no height of their own if they also fi
 **`align` uses the screen's axes.** `start center end` go across, and `top middle bottom` go down, whatever the flow is. `spread` puts the extra room between the parts. Rows place their parts in the middle by default, and everything else starts at the top. `place` does the same for one element inside its parent.
 
 **A grid** has a fixed number of `columns`, or `columns: fit 240` for as many columns of at least 240 points as there is room for. Cells in one line are equally tall.
+
+**A table** gives each column the width of what is in it. If the narrowest columns still do not fit, each row turns into labelled lines, with the headings as labels. Nothing is cut off and nothing scrolls sideways.
+
+**A choice** puts its options side by side when they fit, and under each other when they do not.
+
+**Lines of text** end sensibly. A heading of several lines gets lines of about the same length. Other text avoids leaving one word on its last line. Neither ever adds a line. `\n` in a text turns this off.
 
 **There are no margins.** Space belongs to the parent: `gap` between parts, and `pad` around them.
 
@@ -166,33 +179,81 @@ Row(name: "Drive", state: "Running")
 
 Parameters are `text`, `number`, `color`, `yesno` or `word`. A parameter without a default is required. What is written in the block of a use goes where `slot` is. A component can't contain itself, and a page can't grow past 20,000 elements.
 
-## 10. What the checker refuses
+## 10. Data and repeating
+
+`data` is a small table with typed columns. Each line is one row, with its values in order. A column with a default can be left out at the end of a row.
+
+```text
+data services(name: text, state: text, tone: word = positive) {
+  "Drive"  "Running"
+  "Search" "Paused"  neutral
+}
+
+list {
+  each service in services when service.state != "Hidden" {
+    when not service.first { divider }
+    item {
+      text "{service.number}. {service.name}" { width: fill }
+      badge "{service.state}" { tone: {service.tone} }
+    }
+  } else {
+    text "No services yet"
+  }
+}
+```
+
+Every row also has `number`, counting from 1, and `first` and `last`, which are `yes` or `no`. They count the rows that passed `when`. `else` is what people see when there are none. A row's values are only known inside its `each`.
+
+A host can put live data in place of these rows. In JSON, each name holds a list of objects:
+
+```json
+{ "services": [ { "name": "Drive", "state": "Running" } ] }
+```
+
+The columns in the file are the contract, and data that does not match is an error. Live data can only become text, numbers, colors and names. It can't add elements, properties or parameters.
+
+## 11. Text made of parts
+
+```text
+text {
+  "Devices are signed out after "
+  strong "90 days"
+  " without use. "
+  link "Change this" { to: "settings/sign-out" }
+}
+```
+
+The parts are joined exactly as written, so spaces belong inside the quotes. A text can hold plain text, `strong` and `link`. It reads as one sentence to assistive technology, with a stop for each link.
+
+## 12. What the checker refuses
 
 Errors stop a page from being drawn. Warnings do not.
 
 | Code | Level | Reason |
 | --- | --- | --- |
-| `syntax` `element` `property` `value` `color` `style` `component` `name` `condition` | error | The file can't be read as meant |
+| `syntax` `element` `property` `value` `color` `style` `component` `name` `condition` `data` `place` | error | The file can't be read as meant |
 | `contrast` | error | Text below 4.5 to 1, or 3 to 1 when large, following WCAG 2.2 |
 | `alt` | error | An image with neither `alt` nor `decorative: yes` |
 | `name` | error | A page, button, link, field, toggle or meter without a name |
 | `id` | error | The same `id` on two lines |
 | `size` | error | The page is too large or takes too long to lay out |
-| `overflow` `tight` | warning | Content does not fit, or a word is broken, at one of the widths checked |
-| `outline` | warning | A heading skips a level |
+| `overflow` `tight` `cut` | warning | Content does not fit, a word is broken or a label is cut short, at one of the widths checked |
+| `outline` | warning | A heading skips a level, or an item is not in a list |
+| `table` | warning | A row has more or fewer cells than the others |
 | `target` | warning | Something to press is smaller than 44 by 44 points |
 | `lang` `action` `scale` `small-text` `glyph` `unused` | warning | Likely mistakes |
 
 Passing these checks does not make a page accessible. It removes common mistakes; people still have to test it.
 
-## 11. Safety
+## 13. Safety
 
 A USML file is data. It can't run code, open a file, reach a network or read the time. `action` names something the host application may do; the host decides whether to do it.
 
-## 12. Known limits of 0.1
+## 14. Known limits of 0.2
 
 - Pages can't be interacted with. There is no scrolling, focus, typing or state
 - Latin letters and common symbols only. No right-to-left text, no text shaping, no kerning
-- Text can't change style in the middle of a sentence
-- No lists of data, tables, charts, animation or packaged pictures
+- `lines` does not shorten a text made of parts, and such a text does not get balanced line endings
+- No table cells that span columns, and no sorting
+- No charts, animation or packaged pictures
 - One built-in font family

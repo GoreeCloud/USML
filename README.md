@@ -4,14 +4,14 @@
 
 USML is GoreeCloud's own language for interfaces and documents. It does the work that HTML and CSS share between them, in one file, with one set of rules. It has its own compiler, its own layout model and its own rendering engine, so nothing in it depends on a browser.
 
-> **Status: 0.1.0-dev.1, a foundation.** It reads USML, checks it, and draws real pages. It can't respond to clicks or typing yet, and the language will change without notice. Don't build a product on it.
+> **Status: 0.2.0-dev.1, in development.** It reads USML, checks it, and draws real pages. It can't respond to clicks or typing yet, and the language will change without notice. Don't build a product on it.
 
 ![A home server page with a dark banner, a list of services and storage meters, drawn by USML](docs/images/home-server.png)
 
-*Drawn by `usml render` from [one file](examples/home-server.usml), with no browser involved. The same file [on a phone, in the dark theme](docs/images/home-server-phone-dark.png), and [a recipe](docs/images/recipe.png).*
+*Drawn by `usml render` from [one file](examples/home-server.usml), with no browser involved. The same file [on a phone, in the dark theme](docs/images/home-server-phone-dark.png), [a recipe](docs/images/recipe.png) and [a settings screen](docs/images/settings.png).*
 
 ```text
-usml 0.1
+usml 0.2
 
 theme { accent: lagoon }
 
@@ -37,6 +37,8 @@ page "Backups" {
 - **Colors bring their own ink.** `fill: accent` also picks the text color that belongs on it.
 - **Conditions ask about the room an element has.** `when width < 600` is about the element's own space, not the window.
 - **Unreadable pages don't compile.** Low contrast, an image without a description or a button without a name is an error. Pages are checked at three widths, in light and dark.
+- **Every Width.** `usml widths page.usml` lays the page out at all 1,281 widths from 320 to 1600 points and names the exact range where something does not fit.
+- **Data is part of the language.** Typed rows, repeating and empty states, with live data checked against the same columns.
 - **The same pixels everywhere.** The native and WebAssembly builds draw identical pictures, and the tests compare them byte for byte.
 - **Nothing leaves the machine.** Codi's compiler confirms that the engine has no permission to use a network.
 
@@ -51,6 +53,8 @@ codi build src/main.codi -o usml
 ./usml outline examples/home-server.usml     # what a screen reader meets
 ./usml why examples/home-server.usml 49      # where each property came from
 ./usml check examples/mistakes.usml          # what the checker catches
+./usml widths examples/settings.usml          # every width, not three
+./usml format page.usml                       # one layout for every file
 ./usml catalog                               # every element and property
 CODI=../codi/target/release/codi tests/run.sh
 ```
@@ -60,7 +64,7 @@ CODI=../codi/target/release/codi tests/run.sh
 | Path | Purpose |
 | --- | --- |
 | `src` | The compiler and engine, in Codi |
-| `examples` | Four files, one of them full of mistakes on purpose |
+| `examples` | Five files, one of them full of mistakes on purpose |
 | `web` | The WebAssembly build and a live workspace page |
 | `tests` | Test runner and random damage testing |
 | `tools` | Generators for the font, icon and token data |

@@ -1,7 +1,7 @@
 // Every element and property in USML 0.1. One table, so the checker, the editor help and the documents agree.
 
-pub const CONTAINERS = "page,column,row,stack,grid,section,nav,main,aside,header,footer,form,list,item"
-pub const LEAVES = "heading,text,link,button,field,toggle,badge,meter,image,icon,divider,space"
+pub const CONTAINERS = "page,column,row,stack,grid,section,nav,main,aside,header,footer,form,list,item,table,head,line,cell"
+pub const LEAVES = "heading,text,link,button,field,toggle,badge,meter,image,icon,divider,space,choice,words,strong"
 
 pub fn is_container(kind: Text) -> Bool = CONTAINERS.split(",").contains(kind)
 pub fn is_element(kind: Text) -> Bool = is_container(kind) or LEAVES.split(",").contains(kind)
@@ -28,22 +28,23 @@ fn table() -> List[Text] = [
     "stroke|stroke|any|outline: a width and a color",
     "radius|radius|any|corner rounding: sm md lg xl full, or points",
     "shadow|count|any|0 to 4, from GC UI elevation",
-    "size|type|heading,text,link,badge,button,icon|display title section heading body support label, or points",
-    "weight|weight|heading,text,link|regular or semibold",
+    "size|type|heading,text,link,badge,button,icon,words|display title section heading body support label, or points",
+    "weight|weight|heading,text,link,words|regular or semibold",
     "lines|count|heading,text,link|most lines to show before shortening with …",
     "level|count|heading|1 to 6, its place in the outline",
     "label|text|any|the name that assistive technology reads",
     "decorative|yesno|image,icon|says nothing, so assistive technology skips it",
     "alt|text|image|what the picture shows",
-    "action|word|button,toggle,field,form,item|the name of what the host app should do",
+    "action|word|button,toggle,field,choice,form,item|the name of what the host app should do",
     "to|text|link,item|where a link leads",
     "look|look|button|primary, secondary, quiet or danger",
     "icon|word|button,badge|a GC UI icon shown with the text",
     "name|word|icon|a GC UI icon",
-    "value|value|field,meter|text in a field, or 0 to 100 on a meter",
+    "value|value|field,meter,choice|text in a field, 0 to 100 on a meter, or the option that is chosen",
+    "options|texts|choice|what can be chosen, in order",
     "hint|text|field|example shown while a field is empty",
     "on|yesno|toggle|whether it starts switched on",
-    "disabled|yesno|button,field,toggle|visible, but can't be used",
+    "disabled|yesno|button,field,toggle,choice|visible, but can't be used",
     "tone|tone|badge,meter|neutral accent positive warning negative",
     "source|text|image|the name of a packaged picture",
     "lang|text|page,text,section|language, such as en or es-MX",

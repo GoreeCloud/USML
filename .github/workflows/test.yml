@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       # The Codi compiler, at a fixed revision.
       - uses: actions/checkout@v4
-        with: { repository: GoreeCloud/codi, ref: b6a2cc7652de42ed93afdef97ce5d29a0a2144a5, path: codi }
+        with: { repository: GoreeCloud/codi, ref: cd537ba3649aacef9c756158e087fd096f233e88, path: codi }
       - run: sudo apt-get update && sudo apt-get install -y clang lld
       - run: cargo build --release --locked
         working-directory: codi

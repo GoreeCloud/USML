@@ -92,6 +92,28 @@ pub fn wrap(f: Fonts, t: Text, face: Int, size: Float, room: Float, most: Int) -
     short[most - 1] = part(c, 0, c.len).trim() + "…"
     return short
 }
+// Breaks text so that no line looks left over. A heading gets lines of about the same length (`even`). Other text only
+// avoids a single word on its last line. Neither ever adds a line.
+pub fn settle(f: Fonts, t: Text, face: Int, size: Float, room: Float, even: Bool) -> List[Text] {
+    let first = f.wrap(t, face, size, room, 0)
+    if first.len < 2 or first.len > 12 or t.contains("\n") { return first }
+    if even {
+        var low = room * 0.4
+        var high = room
+        for i in 0..9 {
+            let mid = (low + high) / 2.0
+            if f.widest_word(t, face, size) <= mid and f.wrap(t, face, size, mid, 0).len == first.len { high = mid } else { low = mid }
+        }
+        return f.wrap(t, face, size, high, 0)
+    }
+    if first[first.len - 1].contains(" ") { return first }
+    for i in 1..12 {
+        let next = f.wrap(t, face, size, room * (1.0 - to_float(i) * 0.02), 0)
+        if next.len != first.len { break }
+        if next[next.len - 1].contains(" ") { return next }
+    }
+    return first
+}
 fn part(c: List[Text], from: Int, to: Int) -> Text {
     var out = ""
     for i in from..to { out += c[i] }
