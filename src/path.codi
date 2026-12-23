@@ -1,0 +1,65 @@
+// Reads the outline of a shape, written the way SVG writes one: M L H V C Q and Z, with whole positions, not steps.
+pub struct Move { pub what: Text, pub n: List[Float] }
+pub struct Path { pub moves: List[Move], pub problem: Text }
+
+fn digit(c: Int) -> Bool = c >= 48 and c <= 57
+fn needs(what: Text) -> Int = match what { "M" => 2, "L" => 2, "H" => 1, "V" => 1, "C" => 6, "Q" => 4, _ => 0 }
+
+pub fn read(t: Text) -> Path {
+    var out: List[Move] = []
+    var x = 0.0
+    var y = 0.0
+    var home_x = 0.0
+    var home_y = 0.0
+    var what = ""
+    var n: List[Float] = []
+    var at = 0
+    while at < t.len {
+        let c = t.byte(at)
+        if c == 32 or c == 44 or c == 10 { at += 1; continue }
+        if (c >= 65 and c <= 90) or (c >= 97 and c <= 122) {
+            if n.len > 0 { return Path { moves: out, problem: "`{what}` has too few numbers" } }
+            what = t.slice(at, at + 1)
+            at += 1
+            if not ["M", "L", "H", "V", "C", "Q", "Z"].contains(what) { return Path { moves: out, problem: "`{what}` is not something an outline can do here. Use M L H V C Q and Z" } }
+            if out.len == 0 and what != "M" { return Path { moves: out, problem: "an outline starts with M" } }
+            if what == "Z" { out.push(Move { what: "Z", n: [] }); x = home_x; y = home_y; what = "" }
+            continue
+        }
+        let minus = c == 45
+        if minus { at += 1 }
+        var v = 0.0
+        var part = 0.0
+        var seen = false
+        while at < t.len and (digit(t.byte(at)) or (t.byte(at) == 46 and part == 0.0)) {
+            if t.byte(at) == 46 { part = 1.0 } else if part > 0.0 { part = part / 10.0; v += part * to_float(t.byte(at) - 48); seen = true } else { v = v * 10.0 + to_float(t.byte(at) - 48); seen = true }
+            at += 1
+        }
+        if not seen { return Path { moves: out, problem: "there is something in this outline that is not a number" } }
+        if what == "" { return Path { moves: out, problem: "a number has to follow a letter such as M or L" } }
+        if v > 100000.0 { return Path { moves: out, problem: "a number in this outline is too large" } }
+        n.push(if minus { -v } else { v })
+        if n.len < needs(what) { continue }
+        match what {
+            "H" => { x = n[0]; out.push(Move { what: "L", n: [x, y] }) }
+            "V" => { y = n[0]; out.push(Move { what: "L", n: [x, y] }) }
+            "Q" => {
+                // The same curve with two handles in place of one.
+                out.push(Move { what: "C", n: [x + (n[0] - x) * 2.0 / 3.0, y + (n[1] - y) * 2.0 / 3.0, n[2] + (n[0] - n[2]) * 2.0 / 3.0, n[3] + (n[1] - n[3]) * 2.0 / 3.0, n[2], n[3]] })
+                x = n[2]
+                y = n[3]
+            }
+            "C" => { out.push(Move { what: "C", n: n }); x = n[4]; y = n[5] }
+            _ => {
+                out.push(Move { what: what, n: n })
+                x = n[0]
+                y = n[1]
+                // More pairs after an M are lines.
+                if what == "M" { home_x = x; home_y = y; what = "L" }
+            }
+        }
+        n = []
+    }
+    if n.len > 0 { return Path { moves: out, problem: "`{what}` has too few numbers" } }
+    return Path { moves: out, problem: if out.len == 0 { "this outline is empty" } else { "" } }
+}

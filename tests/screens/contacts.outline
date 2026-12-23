@@ -1,0 +1,81 @@
+page "Contacts"
+  navigation "Places"
+    heading "Contacts" (level 1)
+    link "Everyone" (current, 7, to everyone)
+    link "Favorites" (2, to favorites)
+    link "Archived" (to archive)
+    text "GROUPS"
+    link "Family" (2, to groups/family)
+    link "Work" (3, to groups/work)
+    link "Trash" (to trash)
+    link "Settings" (to settings)
+  heading "Everyone" (level 2)
+  text "Family book · up to date" (read out when it changes)
+  button "New contact" (does new-contact)
+  text field "Search people" (does search)
+  group (scrolls)
+    list "People"
+      text "A"
+      list item (current, does open-person)
+        text "Ada Lovelace"
+        text "Analytical Society"
+        image "Favorite"
+      list item (does open-person)
+        text "Alan Turing"
+        text "Example Computing"
+      text "E"
+      list item (does open-person)
+        text "Élise Example"
+        text "+1 555 0102"
+        image "Favorite"
+      text "G"
+      list item (does open-person)
+        text "Grace Hopper"
+        text "Example Navy Yard"
+      text "K"
+      list item (does open-person)
+        text "Katherine Johnson"
+        text "Example Flight Research"
+      text "M"
+      list item (does open-person)
+        text "Mary Sample"
+        text "No details yet"
+      text "S"
+      list item (does open-person)
+        text "Sam Neighbor"
+        text "+1 555 0104"
+  main (scrolls)
+    button "Favorite" (pressed, does favorite)
+    button "Edit" (does edit)
+    button "More" (closed, does more)
+    heading "Ada Lovelace" (level 2)
+    text "Mathematician · Analytical Society"
+    button "Call" (does call)
+    button "Message" (does message)
+    button "Email" (does email)
+    button "Share" (does share)
+    list "Details"
+      list item
+        text "+1 555 0100"
+        text "Mobile, preferred"
+        button "Copy the phone number" (does copy)
+      list item
+        text "ada@example.com"
+        text "Home"
+        button "Copy the email address" (does copy)
+      list item
+        text "12 Sample Street, Springfield"
+        text "Home"
+        button "Copy the address" (does copy)
+      list item
+        text "December 10"
+        text "Birthday"
+        button "Copy the birthday" (does copy)
+      list item
+        text "example.com/notes"
+        text "Website"
+        button "Copy the website" (does copy)
+    heading "Note" (level 3)
+    text "Met at the library reading group. Likes long letters and short meetings."
+    text "Family"
+    text "Reading group"

@@ -1,8 +1,8 @@
 # Features
 
-Internal document revision: rev.3. External document version: 0.3.0. Last edited: 2026-12-23T01:48:13+00:00.
+Internal document revision: rev.4. External document version: 0.4.0. Last edited: 2026-12-23T03:05:37+00:00.
 
-Evidence for everything in the first table: `tests/run.sh`, 50 checks, run on Linux x86-64 on 2026-12-22 with Codi 0.0.7.
+Evidence for everything in the first table: `tests/run.sh`, 66 checks, run on Linux x86-64 on 2026-12-22 with Codi 0.0.7.
 
 ## Working now
 
@@ -29,10 +29,16 @@ Evidence for everything in the first table: `tests/run.sh`, 50 checks, run on Li
 | Tables that keep their sorting and name each row on a phone | "tables on a phone" |
 | A second font for codes and commands | "words break where people expect" |
 | Unknown icons are errors | "icons have to exist" |
-| The real Overview screen, rebuilt from its source | `examples/screens/overview.usml` |
-| First designs for Tasks and Vault, which have no interface yet | `examples/screens/tasks.usml`, `examples/screens/vault.usml` |
+| Logos and signs drawn in the file, sharp at any size, with colors for light and dark | "pictures" |
+| Boards for cards of uneven height | "boards" |
+| Titled groups, parts that fold, file pickers, and fields of several lines | "groups and folds", "files, long fields and buttons that stay pressed" |
+| Frosted glass, with a true blur of what is behind it | "glass blurs what is behind it" |
+| A dark part inside a light page | "a dark part of a light page" |
+| 87 icons: GC UI's own 42, and 45 from the Keyline set it ships | `src/icondata.codi` |
+| Three real screens, rebuilt from their source: Overview, Contacts and Memos | `examples/rebuilt` |
+| New designs in GC UI for Contacts, Memos, Tasks and Vault | `examples/screens` |
 | A complete settings screen in the shape GoreeCloud apps share | `examples/settings.usml` |
-| 30 kinds of message, with suggestions for slips and for habits from CSS | `examples/mistakes.usml` |
+| 31 kinds of message, with suggestions for slips and for habits from CSS | `examples/mistakes.usml` |
 | Checks at three widths and in both themes with one command | `usml check` |
 | Where every value came from | `usml why` |
 | The page as assistive technology meets it | `usml outline`, `tests/home-server.outline` |
@@ -56,4 +62,4 @@ Evidence for everything in the first table: `tests/run.sh`, 50 checks, run on Li
 
 ## Planned
 
-Charts, packaged pictures, translations, right-to-left layout, text shaping for every script, state, Codi actions, text entry, scrolling by hand, motion, language server, GPU drawing, and hosts for Android, Windows, macOS, iOS, TV and watch.
+Charts, photos, translations, right-to-left layout, text shaping for every script, state, Codi actions, text entry, scrolling by hand, motion, language server, GPU drawing, and hosts for Android, Windows, macOS, iOS, TV and watch.

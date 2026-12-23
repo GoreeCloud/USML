@@ -5,10 +5,16 @@ use syntax
 pub const EM = 2000.0
 pub struct Glyph { pub advance: Float, pub from: Int, pub to: Int }
 pub struct Face { pub data: Text, pub glyphs: Map[Int, Glyph] }
-// Faces: 0 regular, 1 semibold, 2 display (semibold, drawn for large sizes), 3 monospaced.
+// Faces: 0 regular, 1 semibold, 2 display (bold, drawn for large sizes), 3 monospaced, 4 semibold set wide for overlines.
 pub struct Fonts { pub faces: List[Face] }
 
-pub fn load() -> Fonts = Fonts { faces: [face(fontdata.REGULAR), face(fontdata.SEMIBOLD), face(fontdata.DISPLAY), face(fontdata.MONO)] }
+pub fn load() -> Fonts = Fonts { faces: [face(fontdata.REGULAR), face(fontdata.SEMIBOLD), face(fontdata.DISPLAY), face(fontdata.MONO), wide(face(fontdata.SEMIBOLD))] }
+fn wide(f: Face) -> Face {
+    var g: Map[Int, Glyph] = Map.new()
+    g.set(-1, Glyph { advance: 0.0, from: 0, to: 0 })
+    for c in f.glyphs.keys() { match f.glyphs.get(c) { Some(x) => g.set(c, Glyph { advance: x.advance + 220.0, from: x.from, to: x.to }), None => {} } }
+    return Face { data: f.data, glyphs: g }
+}
 fn face(data: Text) -> Face {
     var glyphs: Map[Int, Glyph] = Map.new()
     // Codi 0.0.6 loses the first whole-number key a program puts in a map when GCC builds it. This one is not missed.
@@ -41,7 +47,7 @@ pub fn codes(t: Text) -> List[Int] {
     return out
 }
 // Large text is set a little tighter, as a typesetter would.
-pub fn tracking(size: Float) -> Float = if size >= 40.0 { -0.022 * size } else if size >= 28.0 { -0.018 * size } else if size >= 20.0 { -0.01 * size } else { 0.0 }
+pub fn tracking(size: Float) -> Float = if size >= 40.0 { -0.03 * size } else if size >= 28.0 { -0.024 * size } else if size >= 18.0 { -0.012 * size } else { 0.0 }
 pub fn has(f: Fonts, face: Int, code: Int) -> Bool = f.faces[face].glyphs.has(code)
 pub fn advance(f: Fonts, face: Int, code: Int) -> Float = match f.faces[face].glyphs.get(code) { Some(g) => g.advance, None => 1200.0 }
 // The parts of a word that can go on separate lines: after a hyphen or a slash between letters, as in well-known.

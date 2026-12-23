@@ -4,7 +4,7 @@ use catalog
 use engine
 use fonts
 use gcui
-use icondata
+use icons
 use png
 use raster
 use scene
@@ -12,7 +12,7 @@ use svg
 use syntax
 use tidy
 
-const VERSION = "0.3.0-dev.1"
+const VERSION = "0.4.0-dev.1"
 const HELP = "usage: usml <command>\n\n  check <file>             find mistakes, at three widths and in both themes\n  render <file> -o <out>   draw a page as .png or .svg\n  outline <file>           the page as assistive technology reads it\n  why <file> <line>        where each property on a line came from\n  widths <file>            every width from 320 to 1600 at which something does not fit\n  format <file> [--check]  tidy the layout of a file, or only say whether it is tidy\n  catalog                  every element and property\n  version\n\noptions for check, render, outline, why and widths:\n  --width <n>     page width in points (default 1200)\n  --height <n>    window height in points (default 800)\n  --theme dark    use the dark theme (default light)\n  --accent <name> replace the file's accent\n  --page <n>      which page, counting from 1\n  --data <file>   JSON rows to use in place of the data in the file\n  --scale <n>     pixels for each point, 1 to 4 (render only, default 2)\n\nReads the file you name and writes only the file after -o, or the file itself with `format`. Never uses the network."
 
 fn option(a: List[Text], name: Text, usual: Text) -> Text! {
@@ -123,14 +123,14 @@ fn render(path: Text, src: Text, a: List[Text]) -> Int! uses io, fs.read, fs.wri
     return 0
 }
 fn list() -> Text {
-    var out = "Elements that hold others: {catalog.CONTAINERS.split(",").join(", ")}\nOther elements: {catalog.LEAVES.split(",").join(", ")}\nColors: {gcui.COLORS.split(",").join(", ")}\nIcons: {icondata.ICONS.split("\n").map(fn(l) = l.split(":")[0]).join(", ")}\nTokens: {gcui.SOURCE}\n\n"
+    var out = "Elements that hold others: {catalog.CONTAINERS.split(",").join(", ")}\nOther elements: {catalog.LEAVES.split(",").join(", ")}\nColors: {gcui.COLORS.split(",").join(", ")}\nIcons: {icons.names().join(", ")}\nTokens: {gcui.SOURCE}\n\n"
     for r in catalog.rules() { out += "{r.name} ({r.takes}; {if r.fits == "any" { "every element" } else if r.fits == "boxes" { "elements that hold others" } else { r.fits.split(",").join(", ") }})\n    {r.does}\n" }
     return out.trim()
 }
 fn run(a: List[Text]) -> Int! uses io, fs.read, fs.write {
     if a.len == 0 or a[0] == "help" or a[0] == "--help" { print(HELP); return 0 }
     match a[0] {
-        "version" => { print("usml {VERSION} (language 0.3, {gcui.SOURCE})"); return 0 }
+        "version" => { print("usml {VERSION} (language 0.4, {gcui.SOURCE})"); return 0 }
         "catalog" => { print(list()); return 0 }
         _ => {}
     }

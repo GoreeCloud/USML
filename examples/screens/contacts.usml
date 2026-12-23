@@ -1,0 +1,285 @@
+usml 0.4
+
+// A new design for GoreeCloud Contacts in GoreeCloud UI. The app does not look like this yet. All data is invented.
+// People come first: a list you can run a thumb down, and one person at a time, large and without boxes.
+
+theme {
+  accent: lagoon
+  sea: #b9e6ea | #1c4f58
+  coral: #ffd5c7 | #6b3324
+  plum: #e6d8f7 | #4a3570
+  amber: #fbe3ae | #5c4412
+  leaf: #d3ebcf | #2c5230
+  rose: #f9d3df | #672f45
+}
+
+picture mark 128 128 {
+  #00697a "M34 4H94C110.57 4 124 17.43 124 34V94C124 110.57 110.57 124 94 124H34C17.43 124 4 110.57 4 94V34C4 17.43 17.43 4 34 4Z"
+  #c4f2f4 "M35 30H88Q96 30 96 38V90Q96 98 88 98H35Q28 98 28 91V37Q28 30 35 30Z"
+  #ffffff "M96 42H103V53H96ZM96 61H103V72H96ZM96 80H103V91H96Z"
+  #064d58 "M62 43C69.18 43 75 48.82 75 56C75 63.18 69.18 69 62 69C54.82 69 49 63.18 49 56C49 48.82 54.82 43 62 43ZM42 88V84C42 75 51 72 62 72C73 72 82 75 82 84V88Z"
+}
+
+picture star 24 24 { accent "M12 2.6L14.9 8.9L21.8 9.7L16.7 14.4L18.1 21.2L12 17.8L5.9 21.2L7.3 14.4L2.2 9.7L9.1 8.9Z" }
+
+// `opens` is the letter a person starts a new part of the list with.
+data people(opens: text, letters: text, name: text, about: text, tint: color, favorite: yesno = no, here: yesno = no) {
+  "A" "AL" "Ada Lovelace"      "Analytical Society"      plum  yes yes
+  ""  "AT" "Alan Turing"       "Example Computing"       amber
+  "E" "ÉE" "Élise Example"     "+1 555 0102"             coral yes
+  "G" "GH" "Grace Hopper"      "Example Navy Yard"       sea
+  "K" "KJ" "Katherine Johnson" "Example Flight Research" leaf
+  "M" "MS" "Mary Sample"       "No details yet"          rose
+  "S" "SN" "Sam Neighbor"      "+1 555 0104"             plum
+}
+
+data facts(icon: word, value: text, kind: text, action: text) {
+  phone   "+1 555 0100"                   "Mobile, preferred" "Copy the phone number"
+  mail    "ada@example.com"               "Home"              "Copy the email address"
+  map-pin "12 Sample Street, Springfield" "Home"              "Copy the address"
+  cake    "December 10"                   "Birthday"          "Copy the birthday"
+  link    "example.com/notes"             "Website"           "Copy the website"
+}
+
+style quiet { size: support; color: text-soft }
+
+component Face(letters: text, tint: color, across: number, type: word) {
+  column {
+    width: {across}
+    height: {across}
+    fill: {tint}
+    radius: full
+    align: center middle
+    text "{letters}" { size: {type}; weight: semibold; decorative: yes }
+  }
+}
+
+component People(pick: yesno = yes) {
+  list {
+    label: "People"
+    each p in people {
+      when p.opens { text "{p.opens}" { size: overline; color: text-soft; pad: 4u 3u 1u 3u } }
+      item {
+        when pick { current: {p.here} }
+        action: open-person
+        pad: 2u 3u
+        gap: 3u
+        radius: md
+        Face(letters: {p.letters}, tint: {p.tint}, across: 44, type: support)
+        column {
+          width: fill
+          text "{p.name}" { weight: semibold; lines: 1 }
+          text quiet "{p.about}" { lines: 1 }
+        }
+        when p.favorite { image "" { source: "star"; alt: "Favorite"; width: 16 } }
+      }
+    }
+  }
+}
+
+component Deed(icon: word, name: text, act: word) {
+  column {
+    align: center
+    gap: 1u
+    button "" { label: "{name}"; icon: {icon}; action: {act}; fill: accent-soft; size: heading; width: 56; height: 56 }
+    text "{name}" { size: label; decorative: yes }
+  }
+}
+
+// One person, on the page itself.
+component Person {
+  column {
+    gap: 6u
+    row {
+      gap: 6u
+      when width < 460 { flow: column; align: center; gap: 4u }
+      Face(letters: "AL", tint: plum, across: 120, type: title)
+      column {
+        width: fill
+        when width < 460 { align: center }
+        heading "Ada Lovelace" { level: 2; size: display }
+        text "Mathematician · Analytical Society" { color: text-soft; pad: 1u 0 0 0 }
+      }
+    }
+    row {
+      gap: 5u
+      when width < 460 { align: spread; gap: 2u }
+      Deed(icon: phone, name: "Call", act: call)
+      Deed(icon: message, name: "Message", act: message)
+      Deed(icon: mail, name: "Email", act: email)
+      Deed(icon: share, name: "Share", act: share)
+    }
+    list {
+      label: "Details"
+      each f in facts {
+        divider
+        item {
+          pad: 3u 0
+          gap: 4u
+          icon "" { name: {f.icon}; size: 22; color: accent }
+          column {
+            width: fill
+            text "{f.value}" { weight: semibold }
+            text quiet "{f.kind}"
+          }
+          button "" { label: "{f.action}"; icon: copy; look: quiet; action: copy }
+        }
+      }
+      divider
+    }
+    column {
+      gap: 2u
+      heading "Note" { level: 3; size: heading }
+      text "Met at the library reading group. Likes long letters and short meetings."
+    }
+    row {
+      gap: 2u
+      wrap: yes
+      badge "Family" { tone: accent; icon: users }
+      badge "Reading group" { icon: users }
+    }
+  }
+}
+
+page "Contacts" {
+  lang: "en"
+  height: fill
+
+  // On a desktop: places, people and one person, side by side.
+  when page-width >= 980 {
+    row {
+      height: fill
+      gap: 0
+
+      column {
+        width: 240
+        height: fill
+        pad: 3u 0 3u 3u
+        nav {
+          label: "Places"
+          flow: column
+          material: surface
+          height: fill
+          width: fill
+          pad: 4u 3u
+          gap: 1u
+          row {
+            gap: 3u
+            pad: 1u 2u 4u 2u
+            image "" { source: "mark"; decorative: yes; width: 36 }
+            heading "Contacts" { level: 1; size: heading }
+          }
+          destination "Everyone" { icon: contacts; count: 7; to: "everyone"; current: yes; radius: md; width: fill }
+          destination "Favorites" { icon: star; count: 2; to: "favorites"; radius: md; width: fill }
+          destination "Archived" { icon: archive; to: "archive"; radius: md; width: fill }
+          text "GROUPS" { size: overline; color: text-soft; pad: 5u 14 1u 14 }
+          destination "Family" { icon: home; count: 2; to: "groups/family"; radius: md; width: fill }
+          destination "Work" { icon: briefcase; count: 3; to: "groups/work"; radius: md; width: fill }
+          space
+          destination "Trash" { icon: trash; to: "trash"; radius: md; width: fill }
+          destination "Settings" { icon: settings; to: "settings"; radius: md; width: fill }
+        }
+      }
+
+      column {
+        width: 340
+        height: fill
+        gap: 3u
+        pad: 6u 4u 0 5u
+        row {
+          gap: 2u
+          column {
+            width: fill
+            heading "Everyone" { level: 2; size: section }
+            text quiet "Family book · up to date" { announce: yes }
+          }
+          button "" { label: "New contact"; icon: user-plus; action: new-contact }
+        }
+        field "" { label: "Search people"; icon: search; hint: "Search"; radius: full; stroke: 1 outline-soft; action: search }
+        column {
+          height: fill
+          scroll: yes
+          pad: 0 2u 4u 0
+          People
+        }
+      }
+
+      divider
+
+      main {
+        width: fill
+        height: fill
+        scroll: yes
+        pad: 6u 10u 10u 10u
+        when width < 560 { pad: 6u }
+        gap: 4u
+        row {
+          align: end
+          gap: 1u
+          button "" { label: "Favorite"; icon: star; look: quiet; on: yes; action: favorite }
+          button "" { label: "Edit"; icon: edit; look: quiet; action: edit }
+          button "" { label: "More"; icon: more; look: quiet; open: no; action: more }
+        }
+        column { max-width: 680; Person }
+      }
+    }
+  } else {
+    // On a phone: the list runs on under a floating bar of glass.
+    stack {
+      height: fill
+      main {
+        height: fill
+        scroll: yes
+        gap: 4u
+        pad: 6u 4u 112 4u
+        row {
+          gap: 3u
+          column {
+            width: fill
+            heading "Everyone" { level: 1; size: title }
+            text quiet "7 people · up to date" { announce: yes }
+          }
+          button "" { label: "New contact"; icon: user-plus; action: new-contact }
+        }
+        field "" { label: "Search people"; icon: search; hint: "Search"; radius: full; stroke: 1 outline-soft; action: search }
+        People(pick: no)
+      }
+      column {
+        place: center bottom
+        width: hug
+        pad: 0 0 4u 0
+        nav {
+          label: "Places"
+          material: lens
+          radius: full
+          pad: 1u
+          gap: 0
+          width: hug
+          destination "People" { flow: column; icon: contacts; to: "everyone"; current: yes; radius: full; width: 80; when page-width < 340 { width: 72 } }
+          destination "Favorites" { flow: column; icon: star; to: "favorites"; radius: full; width: 80; when page-width < 340 { width: 72 } }
+          destination "Groups" { flow: column; icon: users; to: "groups"; radius: full; width: 80; when page-width < 340 { width: 72 } }
+          destination "Settings" { flow: column; icon: settings; to: "settings"; radius: full; width: 80; when page-width < 340 { width: 72 } }
+        }
+      }
+    }
+  }
+}
+
+page "Contacts, one person" {
+  lang: "en"
+  main {
+    max-width: 680
+    place: center
+    pad: 3u 4u 10u 4u
+    gap: 3u
+    row {
+      gap: 1u
+      button "" { label: "Back to everyone"; icon: arrow-left; look: quiet; action: back }
+      space
+      button "" { label: "Favorite"; icon: star; look: quiet; on: yes; action: favorite }
+      button "" { label: "Edit"; icon: edit; look: quiet; action: edit }
+      button "" { label: "More"; icon: more; look: quiet; open: no; action: more }
+    }
+    Person
+  }
+}

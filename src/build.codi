@@ -64,10 +64,10 @@ fn element(var b: Builder, n: syntax.Node, args: Map[Text, syntax.Val], slot: Li
         out.kind = "column"
         // Its properties belong to the element that was meant, so they are not judged.
         out.body = n.body.filter(fn(i) { match i { Set(p) => return false, _ => return true } })
-    } else if n.has_text and catalog.is_container(n.kind) and not ["page", "table", "cell"].contains(n.kind) { bad(var b, "element", n.at, "`{n.kind}` holds other elements, so its text would not show", "put the text in an element: text \"...\"") }
-    if b.file.version < 0.3 {
-        if catalog.is_new(n.kind) { newer(var b, n.at, n.kind) }
-        for i in n.body { match i { Set(p) => { if catalog.is_new(p.name) { newer(var b, p.at, p.name) } }, _ => {} } }
+    } else if n.has_text and catalog.is_container(n.kind) and not ["page", "table", "cell", "group", "fold"].contains(n.kind) { bad(var b, "element", n.at, "`{n.kind}` holds other elements, so its text would not show", "put the text in an element: text \"...\"") }
+    if b.file.version < 0.4 {
+        newer(var b, n.at, n.kind, catalog.since(n.kind))
+        for i in n.body { match i { Set(p) => { let board = p.name == "flow" and p.vals.len > 0 and syntax.show(p.vals[0]) == "board"; newer(var b, p.at, if board { "flow: board" } else { p.name }, if board { 0.4 } else { catalog.since(p.name) }) }, _ => {} } }
     }
     var body: List[syntax.Item] = []
     if n.kind == "cell" and n.has_text {
@@ -85,6 +85,13 @@ fn element(var b: Builder, n: syntax.Node, args: Map[Text, syntax.Val], slot: Li
         body.push(syntax.Item.Child(syntax.Node { kind: "text", styles: [], text: out.text, has_text: true, args: [], body: own, at: n.at, id: b.ids }))
         out.text = []
     }
+    // A group shows its title, and a fold has a button that opens it.
+    if (n.kind == "group" or n.kind == "fold") and n.has_text {
+        b.ids += 1
+        let shown = n.kind == "group"
+        let set = if shown { [own("weight", "semibold", n.at, "group"), own("decorative", "yes", n.at, "group")] } else { [own("look", "quiet", n.at, "fold"), syntax.Item.Set(syntax.Prop { name: "pad", vals: [syntax.Val.Num(0.0)], at: n.at, from: "fold" }), own("action", "fold", n.at, "fold")] }
+        body.push(syntax.Item.Child(syntax.Node { kind: if shown { "text" } else { "button" }, styles: [], text: out.text, has_text: true, args: [], body: set, at: n.at, id: b.ids }))
+    }
     for s in n.styles {
         match b.file.styles.find(fn(x) = x.name == s.name) {
             Some(style) => { for i in items(var b, renamed(style.body, "style {s.name}"), args, slot) { body.push(i) } }
@@ -97,7 +104,8 @@ fn element(var b: Builder, n: syntax.Node, args: Map[Text, syntax.Val], slot: Li
     out.body = body
     return out
 }
-fn newer(var b: Builder, at: syntax.At, name: Text) { bad(var b, "version", at, "`{name}` came with USML 0.3, but this file says it is older", "change the first line to `usml 0.3`") }
+fn newer(var b: Builder, at: syntax.At, name: Text, since: Float) { if b.file.version < since { bad(var b, "version", at, "`{name}` came with USML {syntax.number(since)}, but this file says it is older", "change the first line to `usml {syntax.number(since)}`") } }
+fn own(name: Text, val: Text, at: syntax.At, from: Text) -> syntax.Item = syntax.Item.Set(syntax.Prop { name: name, vals: [syntax.Val.Word(val)], at: at, from: from })
 fn renamed(body: List[syntax.Item], from: Text) -> List[syntax.Item] = body.map(fn(i) {
     match i {
         Set(p) => { var q = p; q.from = from; return syntax.Item.Set(q) }

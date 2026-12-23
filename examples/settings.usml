@@ -18,7 +18,7 @@ data help(icon: word, title: text, about: text, to: text) {
 }
 
 style quiet { size: support; color: text-soft }
-style group { fill: surface; radius: lg; pad: 2u 6u }
+style group { pad: 0 }
 
 component Setting(title: text, about: text) {
   item {

@@ -1,20 +1,21 @@
-# USML 0.3 specification
+# USML 0.4 specification
 
-Internal document revision: rev.3. External document version: 0.3.0. Last edited: 2026-12-23T01:48:13+00:00.
+Internal document revision: rev.4. External document version: 0.4.0. Last edited: 2026-12-23T03:05:37+00:00.
 
-**Status: draft, implemented by `usml` 0.3.0-dev.1.** Where this document and the implementation differ, that is a bug in one of them.
+**Status: draft, implemented by `usml` 0.4.0-dev.1.** Where this document and the implementation differ, that is a bug in one of them.
 
 ## 1. Files
 
-A USML file is UTF-8 text with the extension `.usml`. The first line that is not blank or a comment is `usml 0.3`. Files that say `usml 0.1` or `usml 0.2` still work, but can't use what came later. Version 0.2 added `data`, `each` and text made of parts. Version 0.3 added `select`, `checkbox`, `slider`, `destination`, and the properties `range`, `current`, `count`, `secret`, `font`, `scroll`, `names-row`, `sort` and `announce`. Comments run from `//` to the end of the line.
+A USML file is UTF-8 text with the extension `.usml`. The first line that is not blank or a comment is `usml 0.4`. Files that say `usml 0.1`, `usml 0.2` or `usml 0.3` still work, but can't use what came later. Version 0.2 added `data`, `each` and text made of parts. Version 0.3 added `select`, `checkbox`, `slider`, `destination`, and the properties `range`, `current`, `count`, `secret`, `font`, `scroll`, `names-row`, `sort` and `announce`. Version 0.4 added `picture`, `group`, `fold`, `file`, `flow: board`, and the properties `rows`, `open`, `strike`, `material` and `appearance`. Comments run from `//` to the end of the line.
 
-After that come any number of `theme`, `data`, `style`, `component` and `page` blocks, in any order. There must be at least one page.
+After that come any number of `theme`, `data`, `picture`, `style`, `component` and `page` blocks, in any order. There must be at least one page.
 
 ```text
-file       = "usml" number { theme | data | style | component | page }
+file       = "usml" number { theme | data | picture | style | component | page }
 theme      = "theme" "{" { name ":" value [ "|" value ] } "}"
 data       = "data" name "(" { name ":" type [ "=" value ] } ")" "{" { row } "}"
 row        = value { value }                         (one row on each line)
+picture    = "picture" name number number "{" { value [ "|" value ] text } "}"   (one shape on each line)
 style      = "style" name "{" { property | when } "}"
 component  = "component" Name [ "(" { name ":" type [ "=" value ] } ")" ] block
 page       = "page" [ text ] block
@@ -67,15 +68,18 @@ Each element says what something **is**. `flow` and the other properties say how
 | `form` `list` `item` | A form, a list and one entry in it. An item goes straight inside its list |
 | `table` `head` `line` `cell` | A table, its headings, a row and a cell. The table's text is its name, for assistive technology |
 | `column` `row` `stack` `grid` | Arrangement only, with no meaning of its own |
+| `group` | A titled part of a form. The title is shown and read out |
+| `fold` | A title that opens and closes what is under it. What is closed takes no room and is not read out |
 | `heading` `text` `link` `badge` | Words. A heading has a `level` from 1 to 6 |
 | `strong` | Important words, inside `text` |
 | `button` `field` `toggle` `checkbox` | Things to press, fill in, switch on and tick |
+| `file` | Choosing a file. It shows the name of the file, or its `hint` |
 | `choice` `select` `slider` | One of a few options that are all in view, one of a list that opens, and an amount in a range |
 | `destination` | A place in the app, inside `nav`. It can have an icon and a `count` |
 | `meter` `image` `icon` | An amount from 0 to 100, a picture and a small sign |
 | `divider` `space` | A line, and room that takes up what is left |
 
-An icon is decorative unless it has a `label`. For now, an image is drawn as a panel with its description; packaged pictures come later.
+An icon is decorative unless it has a `label`. An image shows a `picture` from the same file; see section 9. When there is none by that name, a panel with the description takes its place.
 
 ## 5. Properties
 
@@ -89,7 +93,7 @@ An icon is decorative unless it has a `label`. For now, an image is drawn as a p
 | `max-height` | every element | Never taller than this |
 | `pad` | every element | Space inside: all, or vertical horizontal, or top right bottom left |
 | `gap` | elements that hold others | Space between the parts |
-| `flow` | elements that hold others, `destination` | Column, row, stack or grid. On a destination, column puts the icon above its name |
+| `flow` | elements that hold others, `destination` | Column, row, stack, grid or board, which packs parts of uneven height into columns. On a destination, column puts the icon above its name |
 | `align` | every element | Where the content sits: start center end, top middle bottom, or spread |
 | `place` | every element | Where this element sits inside its parent |
 | `wrap` | elements that hold others | A row goes on to a new line when it is full |
@@ -99,20 +103,22 @@ An icon is decorative unless it has a `label`. For now, an image is drawn as a p
 | `color` | every element | Text and icon color |
 | `stroke` | every element | Outline: a width and a color |
 | `radius` | every element | Corner rounding: sm md lg xl full, or points |
+| `material` | elements that hold others | Surface or lens. Lens is frosted glass, for what floats above the content |
+| `appearance` | elements that hold others | Dark or light, whatever the rest of the page is |
 | `shadow` | every element | 0 to 4, from GC UI elevation |
-| `size` | `heading`, `text`, `link`, `badge`, `button`, `icon`, `words` | Display title section heading body support label, or points |
+| `size` | `heading`, `text`, `link`, `badge`, `button`, `icon`, `words` | Display title section heading body support label overline, or points |
 | `weight` | `heading`, `text`, `link`, `words`, `button` | Regular or semibold |
 | `lines` | `heading`, `text`, `link` | Most lines to show before shortening with … |
 | `level` | `heading` | 1 to 6, its place in the outline |
 | `label` | every element | The name that assistive technology reads |
-| `decorative` | `image`, `icon` | Says nothing, so assistive technology skips it |
+| `decorative` | `image`, `icon`, `text` | Says nothing, so assistive technology skips it |
 | `alt` | `image` | What the picture shows |
-| `action` | `button`, `toggle`, `field`, `choice`, `form`, `item`, `select`, `checkbox`, `slider`, `cell` | The name of what the host app should do |
+| `action` | `button`, `toggle`, `field`, `choice`, `form`, `item`, `select`, `checkbox`, `slider`, `cell`, `file`, `fold` | The name of what the host app should do |
 | `to` | `link`, `item`, `destination` | Where a link leads |
 | `look` | `button` | Primary, secondary, quiet or danger |
-| `icon` | `button`, `badge`, `text`, `destination`, `field` | A GC UI icon shown with the text |
+| `icon` | `button`, `badge`, `text`, `destination`, `field`, `file` | A GC UI icon shown with the text |
 | `name` | `icon` | A GC UI icon |
-| `value` | `field`, `meter`, `choice`, `select`, `slider` | Text in a field, 0 to 100 on a meter, or the option that is chosen |
+| `value` | `field`, `meter`, `choice`, `select`, `slider`, `file` | Text in a field, the name of a file, 0 to 100 on a meter, or the option that is chosen |
 | `range` | `slider` | The lowest and highest value |
 | `current` | `destination`, `item` | The place people are in, or the entry they are looking at |
 | `count` | `destination` | A number shown beside the name, such as how many are waiting |
@@ -121,13 +127,16 @@ An icon is decorative unless it has a `label`. For now, an image is drawn as a p
 | `scroll` | elements that hold others | Content that is taller than this element scrolls inside it |
 | `names-row` | `cell` | This cell says what its row is about |
 | `sort` | `cell` | For headings: up, down, or yes for a column that can be sorted |
+| `rows` | `field` | How many lines of writing it has room for |
+| `open` | `fold`, `button` | Whether what is inside shows, or what a button opens |
+| `strike` | `text`, `checkbox` | A line through the words, for what is done or no longer true |
 | `announce` | every element | Read out by assistive technology when it changes |
 | `options` | `choice`, `select` | What can be chosen, in order |
-| `hint` | `field` | Example shown while a field is empty |
-| `on` | `toggle`, `checkbox` | Whether it starts switched on |
-| `disabled` | `button`, `field`, `toggle`, `choice`, `select`, `checkbox`, `slider` | Visible, but can't be used |
+| `hint` | `field`, `file` | Example shown while a field is empty |
+| `on` | `toggle`, `checkbox`, `button` | Whether it starts switched on, or a button that stays pressed |
+| `disabled` | `button`, `field`, `toggle`, `choice`, `select`, `checkbox`, `slider`, `destination`, `item`, `file` | Visible, but can't be used |
 | `tone` | `badge`, `meter` | Neutral accent positive warning negative |
-| `source` | `image` | The name of a packaged picture |
+| `source` | `image` | The name of a `picture` in this file |
 | `lang` | `page`, `text`, `section` | Language, such as en or es-MX |
 | `id` | every element | A name that tests and host apps can rely on |
 
@@ -148,6 +157,12 @@ This works at any depth. The parents need no height of their own if they also fi
 **`align` uses the screen's axes.** `start center end` go across, and `top middle bottom` go down, whatever the flow is. `spread` puts the extra room between the parts. Rows place their parts in the middle by default, and everything else starts at the top. `place` does the same for one element inside its parent.
 
 **A grid** has a fixed number of `columns`, or `columns: fit 240` for as many columns of at least 240 points as there is room for. Cells in one line are equally tall.
+
+**A board** (`flow: board`, with `columns` as in a grid) is for parts of uneven height. Each part goes into the column that is shortest so far. They are still read in the order they are written.
+
+**A divider** between parts that stand side by side goes from top to bottom. Elsewhere it goes across.
+
+**A button** shows its label on one line. If its `width` is set, a long label goes on to more lines. A button that is pressed in, with `on: yes`, has a filled icon, so color is not the only sign.
 
 **A table** gives each column the width of what is in it. If the narrowest columns still do not fit, each row turns into labelled lines, with the headings as labels. Nothing is cut off and nothing scrolls sideways.
 
@@ -178,7 +193,27 @@ This works at any depth. The parents need no height of their own if they also fi
 
 `fill` with a GC UI color also sets the ink that belongs on it. With any other solid color, USML picks an ink with a contrast of at least 4.5. A later `color` replaces it.
 
-## 9. Components
+**Materials** follow GC UI's three layers. The page is Canvas. `material: surface` is a solid part that floats, with a thin edge and a small shadow. `material: lens` is frosted glass: what is behind it shows through, blurred, under a veil of GC UI's lens color. It is for navigation and for actions that stay in reach, not for things to read. Its text is checked against the solid color GC UI gives for it. In SVG files, glass is drawn in that solid color.
+
+`appearance: dark` or `light` gives one part of a page its own colors, whatever the rest of the page is. It brings its own fill and ink.
+
+## 9. Pictures
+
+```text
+picture star 24 24 {
+  accent "M12 2.6L14.9 8.9L21.8 9.7L16.7 14.4L18.1 21.2L12 17.8L5.9 21.2L7.3 14.4L2.2 9.7L9.1 8.9Z"
+}
+
+image "" { source: "star"; alt: "Favorite"; width: 16 }
+```
+
+A picture has a name, a width and a height, and one shape on each line. A shape has a color, or one for light and one for dark, and then its outline. The color can be written with `#`, or be a name from GC UI or `theme`. `ink` is the color of the text around the picture.
+
+An outline is written as in SVG, with whole positions: `M` starts, `L` `H` `V` draw lines, `C` `Q` draw curves, and `Z` closes. Arcs and the lowercase forms are not read. A part drawn in the other direction makes a hole.
+
+A picture keeps its shape. Set `width` or `height`, and the other side follows.
+
+## 10. Components
 
 ```text
 component Row(name: text, state: text, tone: word = positive) {
@@ -194,7 +229,7 @@ Row(name: "Drive", state: "Running")
 
 Parameters are `text`, `number`, `color`, `yesno` or `word`. A parameter without a default is required. What is written in the block of a use goes where `slot` is. A component can't contain itself, and a page can't grow past 20,000 elements.
 
-## 10. Data and repeating
+## 11. Data and repeating
 
 `data` is a small table with typed columns. Each line is one row, with its values in order. A column with a default can be left out at the end of a row.
 
@@ -217,7 +252,7 @@ list {
 }
 ```
 
-Every row also has `number`, counting from 1, and `first` and `last`, which are `yes` or `no`. They count the rows that passed `when`. `else` is what people see when there are none. A row's values are only known inside its `each`.
+Every row also has `number`, counting from 1, and `first` and `last`, which are `yes` or `no`. They count the rows that passed `when`. `else` is what people see when there are none. A row's values are only known inside its `each`. One list can sit inside another: `each s in steps when s.memo == {m.id}` takes the steps that belong to one memo.
 
 A host can put live data in place of these rows. In JSON, each name holds a list of objects:
 
@@ -227,7 +262,7 @@ A host can put live data in place of these rows. In JSON, each name holds a list
 
 The columns in the file are the contract, and data that does not match is an error. Live data can only become text, numbers, colors and names. It can't add elements, properties or parameters.
 
-## 11. Text made of parts
+## 12. Text made of parts
 
 ```text
 text {
@@ -240,7 +275,7 @@ text {
 
 The parts are joined exactly as written, so spaces belong inside the quotes. A text can hold plain text, `strong` and `link`. It reads as one sentence to assistive technology, with a stop for each link.
 
-## 12. What the checker refuses
+## 13. What the checker refuses
 
 Errors stop a page from being drawn. Warnings do not.
 
@@ -253,6 +288,7 @@ Errors stop a page from being drawn. Warnings do not.
 | `id` | error | The same `id` on two lines |
 | `size` | error | The page is too large or takes too long to lay out |
 | `overflow` `tight` `cut` | warning | Content does not fit, a word is broken or a label is cut short, at one of the widths checked |
+| `picture` | error | A picture that can't be drawn. An image that names a picture the file does not have is a warning |
 | `icon` | error | GC UI has no icon with this name. `none` means no icon |
 | `version` | error | The file uses something newer than the version it says it is written in |
 | `scroll` | warning | A part is meant to scroll, but nothing limits its height |
@@ -263,17 +299,18 @@ Errors stop a page from being drawn. Warnings do not.
 
 Passing these checks does not make a page accessible. It removes common mistakes; people still have to test it.
 
-## 13. Safety
+## 14. Safety
 
 A USML file is data. It can't run code, open a file, reach a network or read the time. `action` names something the host application may do; the host decides whether to do it.
 
 A field with `secret: yes` always shows twelve dots, or fewer where there is no room, so its picture gives away neither the value nor its length. The value is also left out of the outline and out of SVG files. It is still in the source and in what `usml why` prints, so a real secret must never be written in a USML file.
 
-## 14. Known limits of 0.3
+## 15. Known limits of 0.4
 
 - Pages can't be interacted with. A part that scrolls is drawn at its top. A list of choices is drawn closed. There is no focus, typing or state
 - Latin letters and common symbols only. No right-to-left text, no text shaping, no kerning
 - `lines` does not shorten a text made of parts, and such a text does not get balanced line endings
 - No table cells that span columns, and `sort` shows the order without changing it
-- No charts, animation or packaged pictures
+- Pictures are made of filled shapes. There are no photos, gradients or outlines with a width
+- No charts or animation
 - One built-in font for words and one for codes

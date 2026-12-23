@@ -4,12 +4,9 @@ usml 0.1
 
 theme {
   accent: lagoon
-  hero: #0b3b45 | #0e2f37
-  hero-text: #d7faff | #d7faff
 }
 
 style quiet { size: support; color: text-soft }
-style sheet { fill: surface; radius: lg; pad: 6u }
 
 component Service(
   icon: word, name: text, detail: text,
@@ -39,12 +36,8 @@ page "Home server" {
 
     section {
       label: "Backups"
-      fill: hero
-      color: hero-text
-      radius: xl
-      pad: 10u
-      gap: 6u
-      when width < compact { pad: 6u; radius: lg }
+      gap: 4u
+      pad: 4u 0
 
       heading "Everything is backed up" { level: 1; size: display; max-width: 720 }
       row {
@@ -52,20 +45,19 @@ page "Home server" {
         when width < compact { flow: column }
         text "Last run finished at 3:12 this morning. 14 services, 1.8 TB, no errors." { max-width: 560 }
         space
-        button "Back up now" { icon: sync; action: start-backup; fill: #d7faff }
+        button "Back up now" { icon: sync; action: start-backup }
       }
     }
 
     grid {
       columns: 5
-      gap: 6u
-      when width < 860 { columns: 1; gap: 4u }
+      gap: 16u
+      when width < 860 { columns: 1; gap: 8u }
 
-      section sheet {
+      section {
         label: "Services"
         span: 3
         gap: 2u
-        when width < 420 { pad: 4u }
         heading "Services"
         list {
           Service(icon: folder, name: "Drive", detail: "412 GB used, synced a minute ago", state: "Running")
@@ -78,11 +70,10 @@ page "Home server" {
         }
       }
 
-      section sheet {
+      section {
         label: "Storage"
         span: 2
         gap: 5u
-        when width < 420 { pad: 4u }
         heading "Storage"
         meter "Photos and video" { value: 62 }
         meter "Backups" { value: 81; tone: warning }

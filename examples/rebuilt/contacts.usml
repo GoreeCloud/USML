@@ -1,0 +1,343 @@
+usml 0.4
+
+// GoreeCloud Contacts, as its web app looks in GoreeCloud/contacts at c896866. All data is invented.
+
+theme { accent: lagoon }
+
+// From web/public/assets/contacts-icon.svg, with its circles and rounded corners written as curves.
+picture contacts-mark 128 128 {
+  #00697a "M34 4H94C110.57 4 124 17.43 124 34V94C124 110.57 110.57 124 94 124H34C17.43 124 4 110.57 4 94V34C4 17.43 17.43 4 34 4Z"
+  #c4f2f4 "M35 30H88Q96 30 96 38V90Q96 98 88 98H35Q28 98 28 91V37Q28 30 35 30Z"
+  #ffffff "M96 42H103V53H96ZM96 61H103V72H96ZM96 80H103V91H96Z"
+  #064d58 "M62 43C69.18 43 75 48.82 75 56C75 63.18 69.18 69 62 69C54.82 69 49 63.18 49 56C49 48.82 54.82 43 62 43ZM42 88V84C42 75 51 72 62 72C73 72 82 75 82 84V88Z"
+}
+
+picture star 24 24 {
+  ink "M12 2.6L14.9 8.9L21.8 9.7L16.7 14.4L18.1 21.2L12 17.8L5.9 21.2L7.3 14.4L2.2 9.7L9.1 8.9Z"
+}
+
+data places(name: text, to: text, here: yesno = no) {
+  "All contacts"      "all"           yes
+  "Favorites"         "favorites"
+  "Archived contacts" "archive"
+  "Trash"             "trash"
+  "Groups"            "groups"
+  "Family"            "groups/family"
+  "Work"              "groups/work"
+}
+
+data people(name: text, letter: text, about: text, favorite: yesno = no) {
+  "Ada Lovelace"      "A" "+1 555 0100"           yes
+  "Alan Turing"       "A" "+1 555 0101"
+  "Élise Example"     "É" "+1 555 0102"
+  "Grace Hopper"      "G" "+1 555 0103"
+  "Katherine Johnson" "K" "katherine@example.com"
+  "Mary Sample"       "M" "Contact"
+  "Sam Neighbor"      "S" "+1 555 0104"
+}
+
+style quiet { size: support; color: text-soft }
+style over { size: label; weight: semibold; color: text-soft }
+style panel { fill: surface; stroke: 1 outline-soft; radius: lg; pad: 6u; when page-width < 720 { radius: md; pad: 4u } }
+style plain { fill: surface; stroke: 1 outline; radius: sm; weight: regular; pad: 0 4u }
+style main-button { radius: sm; weight: regular; pad: 0 4u }
+style tray { fill: surface-tonal; radius: md; pad: 3u; gap: 3u }
+style frame { stroke: 1 outline-soft; radius: md; pad: 4u 3u; gap: 3u }
+
+component Top(signed-in: yesno = yes) {
+  header {
+    flow: row
+    gap: 4u
+    pad: 0 0 6u 0
+    row {
+      gap: 3u
+      width: fill
+      image "" { source: "contacts-mark"; decorative: yes; width: 52; when page-width < 720 { width: 42 } }
+      column {
+        width: fill
+        text over "GOREECLOUD"
+        heading "Contacts" { level: 1; size: title }
+        text quiet "Private address books · Radicale" { when page-width < 720 { size: label; weight: regular } }
+      }
+    }
+    when signed-in {
+      row {
+        gap: 2u
+        when page-width <= 480 { flow: column }
+        slot
+      }
+    }
+  }
+}
+
+component Places(busy: yesno = no) {
+  aside panel {
+    label: "Workspace"
+    gap: 4u
+    text over "WORKSPACE"
+    select "Address book" { options: "Family book" "Work book"; value: "Family book"; action: choose-book; disabled: {busy} }
+    form {
+      action: create-book
+      gap: 3u
+      field "New address book"
+      button plain "Create address book" { action: create-book; width: fill; disabled: {busy} }
+    }
+    divider
+    column {
+      gap: 3u
+      heading "Directory" { size: heading }
+      text quiet "7 active contacts · 2 groups"
+      nav {
+        label: "Directory"
+        flow: column
+        gap: 1u
+        when page-width < 720 { flow: row; wrap: yes }
+        each p in places {
+          destination "{p.name}" {
+            to: "{p.to}"
+            current: {p.here}
+            disabled: {busy}
+            radius: sm
+            when p.here { stroke: 1 accent }
+            when page-width >= 720 { width: fill }
+          }
+        }
+      }
+    }
+  }
+}
+
+component Directory(busy: yesno = no) {
+  section panel {
+    label: "Contacts"
+    width: fill
+    gap: 3u
+    heading "Contacts · 7" { size: section }
+    row {
+      gap: 2u
+      wrap: yes
+      button plain "Refresh" { action: refresh; disabled: {busy}; when page-width < 720 { width: fill } }
+      button plain "Manage contacts" { action: manage; disabled: {busy}; when page-width < 720 { width: fill } }
+      button main-button "New contact" { action: new-contact; disabled: {busy}; when page-width < 720 { width: fill } }
+      button plain "New group" { action: new-group; disabled: {busy}; when page-width < 720 { width: fill } }
+      button plain "Export address book" { action: export; disabled: {busy}; when page-width < 720 { width: fill } }
+    }
+    divider
+    text quiet "Last successful read: 12/22/2026, 8:52:50 PM" { announce: yes }
+    grid {
+      columns: 2
+      gap: 3u
+      when width < 372 { columns: 1 }
+      select "Sort" { options: "Name A–Z" "Name Z–A" "Organization"; value: "Name A–Z"; action: sort }
+      select "Show" { options: "All entries" "With phone" "With email" "Possible duplicates (0)"; value: "All entries"; action: filter }
+    }
+    grid tray {
+      columns: 2
+      when width < 396 { columns: 1 }
+      file "Import multiple vCards" { action: import-many; disabled: {busy} }
+      file "Import one vCard" { action: import-one; disabled: {busy} }
+    }
+    field "Search directory" { hint: "Name, email, phone or organization"; action: search; when page-width < 360 { hint: "Name, email or phone" } }
+    select "Jump to section" { options: "Choose a letter" "A" "E" "G" "K" "M" "S"; value: "Choose a letter"; action: jump; disabled: {busy} }
+    list {
+      each p in people {
+        when not p.first { divider }
+        item {
+          action: open-contact
+          disabled: {busy}
+          pad: 3u
+          gap: 3u
+          column {
+            width: 46
+            height: 46
+            fill: accent-soft
+            radius: full
+            align: center middle
+            text "{p.letter}" { size: heading; weight: regular; decorative: yes }
+          }
+          column {
+            width: fill
+            row {
+              gap: 1u
+              text "{p.name}" { weight: semibold }
+              when p.favorite { image "" { source: "star"; alt: "Favorite"; width: 14 } }
+            }
+            text quiet "{p.about}"
+          }
+        }
+      }
+      else { text "No matching entries." }
+    }
+  }
+}
+
+// One phone number or email address, with its kind and what can be done with it.
+component Way(name: text, value: text, kind: text) {
+  column tray {
+    field "{name}" { value: "{value}" }
+    row {
+      gap: 3u
+      wrap: yes
+      align: bottom
+      slot
+      checkbox "Preferred {kind}" { action: prefer }
+      button plain "Remove {kind}" { action: remove-way }
+    }
+  }
+}
+
+page "Contacts" {
+  lang: "en"
+
+  column {
+    max-width: 1320
+    place: center
+    pad: 8u
+    when page-width < 720 { pad: 3u }
+
+    Top {
+      button plain "Settings" { action: open-settings; open: no; when page-width <= 480 { width: fill; pad: 0 3u } }
+      button plain "Sign out" { action: sign-out; when page-width <= 480 { width: fill; pad: 0 3u } }
+    }
+    main {
+      flow: row
+      align: top
+      gap: 4u
+      when page-width < 720 { flow: column }
+      column { width: 250; when page-width < 720 { width: fill }; Places }
+      Directory
+    }
+  }
+}
+
+page "Contacts, sign in" {
+  lang: "en"
+
+  column {
+    max-width: 1320
+    place: center
+    pad: 8u
+    when page-width < 720 { pad: 3u }
+
+    Top(signed-in: no)
+    main {
+      pad: 5u 0
+      form panel {
+        action: connect
+        max-width: 440
+        place: center
+        pad: 10u
+        gap: 3u
+        shadow: 2
+        when page-width < 720 { pad: 5u }
+        text over "PRIVATE DIRECTORY"
+        heading "Connect to your address books" { size: section }
+        text "Credentials remain in this browser tab only. Connects to radicale.goreecloud.com through the same-origin gateway."
+        field "Username"
+        field "Password" { secret: yes }
+        button main-button "Connect" { action: connect; width: fill }
+      }
+    }
+  }
+}
+
+page "Contacts, edit a contact" {
+  lang: "en"
+
+  column {
+    max-width: 1320
+    place: center
+    pad: 8u
+    when page-width < 720 { pad: 3u }
+
+    Top {
+      button plain "Settings" { action: open-settings; open: no; disabled: yes; when page-width <= 480 { width: fill; pad: 0 3u } }
+      button plain "Sign out" { action: sign-out; when page-width <= 480 { width: fill; pad: 0 3u } }
+    }
+    main {
+      flow: row
+      align: top
+      gap: 4u
+      when page-width >= 720 { column { width: 220; Places(busy: yes) } }
+      when page-width >= 1100 { column { width: 368; Directory(busy: yes) } }
+
+      form panel {
+        action: save
+        width: fill
+        gap: 4u
+        column {
+          text over "CONTACT DETAILS"
+          heading "Edit contact" { size: heading }
+        }
+        field "Name" { value: "Ada Lovelace" }
+        fold "Name details" {
+          field "Prefix"
+          field "First name" { value: "Ada" }
+          field "Middle name"
+          field "Last name" { value: "Lovelace" }
+          field "Suffix"
+          button plain "Use as display name" { action: use-as-name }
+        }
+        group frame "Contact photo" {
+          row {
+            gap: 3u
+            when width < 270 { flow: column }
+            column {
+              width: 84
+              height: 84
+              fill: accent-soft
+              radius: full
+              align: center middle
+              text "A" { size: title; weight: regular; decorative: yes }
+            }
+            file "Add photo" { action: choose-photo }
+          }
+          text quiet "JPEG or PNG, resized locally. Saved to Radicale only when you save the contact."
+        }
+        group frame "Contact information" {
+          Way(name: "Phone numbers", value: "+1 555 0100", kind: "phone") {
+            select "Phone type" { options: "Other" "Mobile" "Home" "Work" "Fax" "Pager"; value: "Mobile"; action: set-kind; max-width: 130 }
+          }
+          button plain "Add phone number" { action: add-phone }
+          Way(name: "Email addresses", value: "ada@example.com", kind: "email") {
+            select "Email type" { options: "Other" "Home" "Work"; value: "Home"; action: set-kind; max-width: 130 }
+          }
+          button plain "Add email address" { action: add-email }
+          field "Organization" { value: "Analytical Society" }
+        }
+        group frame "Profile" {
+          field "Nickname"
+          field "Job title"
+          field "Websites (one per line)" { rows: 3 }
+          field "Birthday (YYYY-MM-DD)" { hint: "YYYY-MM-DD" }
+          field "Anniversary (YYYY-MM-DD)" { hint: "YYYY-MM-DD" }
+          checkbox "Favorite contact" { on: yes; action: favorite }
+          checkbox "Archive contact" { action: archive }
+          text "Archived contacts stay in Radicale and can be restored from Archived contacts. Other CardDAV clients may still display them."
+        }
+        group frame "Postal addresses" { button plain "Add address" { action: add-address } }
+        group frame "Relationships" {
+          text "Names only; no automatic reciprocal links or access permissions."
+          button plain "Add relationship" { action: add-relationship }
+        }
+        field "Notes" { rows: 3 }
+        group frame "Copy or combine" {
+          row {
+            gap: 2u
+            wrap: yes
+            button plain "Duplicate contact fields" { action: duplicate }
+            button plain "Combine contact methods" { action: combine }
+          }
+        }
+        group frame "Share saved contact" { button plain "Prepare contact share" { action: share } }
+        row {
+          gap: 2u
+          wrap: yes
+          button main-button "Save" { action: save }
+          button plain "Cancel" { action: cancel }
+          button plain "Move to Trash" { action: trash; color: negative; stroke: 1 negative }
+        }
+      }
+    }
+  }
+}

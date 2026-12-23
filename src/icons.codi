@@ -1,0 +1,28 @@
+// The icons as lines, from GC UI's own set and from Keyline.
+use icondata
+
+pub fn names() -> List[Text] = (icondata.ICONS + "\n" + icondata.KEYLINE).split("\n").map(fn(l) = l.split(":")[0])
+pub fn is_keyline(name: Text) -> Bool = "\n{icondata.KEYLINE}".contains("\n{name}:")
+pub fn has(name: Text) -> Bool = "\n{icondata.ICONS}".contains("\n{name}:") or is_keyline(name)
+fn number(data: Text, var at: Int) -> Float {
+    while data.byte(at) == 32 { at += 1 }
+    let minus = data.byte(at) == 45
+    if minus { at += 1 }
+    var v = 0
+    while at < data.len and data.byte(at) >= 48 and data.byte(at) <= 57 { v = v * 10 + data.byte(at) - 48; at += 1 }
+    return to_float(if minus { -v } else { v })
+}
+// The lines of an icon, on its 24 by 24 grid.
+pub fn strokes(name: Text) -> List[List[Float]] {
+    var out: List[List[Float]] = []
+    for row in (icondata.ICONS + "\n" + icondata.KEYLINE).split("\n") {
+        if not row.starts_with(name + ":") { continue }
+        for l in row.slice(name.len + 1, row.len).split(";") {
+            var line: List[Float] = []
+            var at = 0
+            while at < l.len { line.push(number(l, var at) / 100.0) }
+            out.push(line)
+        }
+    }
+    return out
+}
