@@ -1,0 +1,353 @@
+// Reads tokens into a File. After a mistake it skips to a safe place and goes on, so one run shows every problem.
+use lexer
+use syntax
+
+struct Parser { t: List[lexer.Token], i: Int, issues: List[syntax.Issue], ids: Int, depth: Int, newer: Bool }
+pub struct Parsed { pub file: syntax.File, pub issues: List[syntax.Issue] }
+
+fn at(p: Parser) -> syntax.At = p.t[p.i].at
+fn next(var p: Parser) { if p.i + 1 < p.t.len { p.i += 1 } }
+fn is(p: Parser, s: Text) -> Bool = match p.t[p.i].tok { Sign(x) => x == s, _ => false }
+fn sign_after(p: Parser, s: Text) -> Bool = p.i + 1 < p.t.len and match p.t[p.i + 1].tok { Sign(x) => x == s, _ => false }
+fn eat(var p: Parser, s: Text) -> Bool {
+    if not is(p, s) { return false }
+    next(var p)
+    return true
+}
+// The word here, or "".
+fn word(p: Parser) -> Text = match p.t[p.i].tok { Word(w) => w, _ => "" }
+fn ended(p: Parser) -> Bool = match p.t[p.i].tok { End => true, _ => false }
+fn line_end(p: Parser) -> Bool = match p.t[p.i].tok { End => true, Line => true, Sign(s) => s == ";" or s == "\}", _ => false }
+fn found(p: Parser) -> Text = match p.t[p.i].tok {
+    Word(w) => "`{w}`"
+    Sign(s) => "`{s}`"
+    Text(t) => "a text"
+    Line => "the end of the line"
+    End => "the end of the file"
+    _ => "a number"
+}
+fn bad(var p: Parser, what: Text, help: Text) { syntax.note(var p.issues, "error", "syntax", at(p), what, help) }
+fn want(var p: Parser, s: Text, why: Text) -> Bool {
+    if eat(var p, s) { return true }
+    bad(var p, "expected `{s}` {why}, found {found(p)}", "")
+    return false
+}
+fn blank(var p: Parser) {
+    while true {
+        match p.t[p.i].tok { Line => next(var p), Sign(s) => { if s != ";" and s != "," { return }; next(var p) }, _ => return }
+    }
+}
+// Leaves the rest of the line, stepping over any block that starts on it.
+fn skip(var p: Parser) {
+    var open = 0
+    while not ended(p) {
+        if is(p, "\{") { open += 1 }
+        if is(p, "\}") { if open == 0 { return }; open -= 1; next(var p); if open == 0 { return }; continue }
+        if open == 0 and line_end(p) { return }
+        next(var p)
+    }
+}
+fn capital(w: Text) -> Bool = w.len > 0 and w.byte(0) >= 65 and w.byte(0) <= 90
+
+pub fn parse(src: Text) -> Parsed {
+    let l = lexer.read(src)
+    var p = Parser { t: l.tokens, i: 0, issues: l.issues, ids: 0, depth: 0, newer: false }
+    var f = syntax.File { version: 0.1, accent: "neutral", accent_at: syntax.none_at(), colors: [], styles: [], components: [], data: [], pages: [] }
+    blank(var p)
+    if word(p) == "usml" {
+        next(var p)
+        match p.t[p.i].tok {
+            Number(n) => { p.newer = n >= 0.2; f.version = n; if n != 0.1 and n != 0.2 and n != 0.3 { bad(var p, "this compiler reads USML 0.1 to 0.3, but the file asks for {syntax.number(n)}", "change the first line to `usml 0.3`") }; next(var p) }
+            _ => bad(var p, "expected a version after `usml`", "the first line is `usml 0.3`")
+        }
+    } else { bad(var p, "the file does not say which USML it is written in", "start it with `usml 0.3`") }
+    while true {
+        blank(var p)
+        if ended(p) { break }
+        match word(p) {
+            "theme" => theme(var p, var f)
+            "style" => style(var p, var f)
+            "component" => component(var p, var f)
+            "data" => data(var p, var f)
+            "page" => f.pages.push(node(var p))
+            _ => {
+                bad(var p, "expected theme, data, style, component or page, found {found(p)}", "everything you see on screen goes inside a page")
+                let before = p.i
+                skip(var p)
+                if p.i == before { next(var p) }
+            }
+        }
+    }
+    if f.pages.len == 0 and p.issues.len == 0 { bad(var p, "there is no page in this file", "add one: page \"Home\" \{ text \"Hello\" \}") }
+    return Parsed { file: f, issues: p.issues }
+}
+fn theme(var p: Parser, var f: syntax.File) {
+    next(var p)
+    if not want(var p, "\{", "after `theme`") { skip(var p); return }
+    while true {
+        blank(var p)
+        if ended(p) or eat(var p, "\}") { return }
+        let where = at(p)
+        let name = word(p)
+        if name == "" or not sign_after(p, ":") { bad(var p, "expected a setting such as `accent: lagoon`, found {found(p)}", ""); skip(var p); next_if_stuck(var p, where); continue }
+        next(var p)
+        next(var p)
+        let light = value(var p)
+        if name == "accent" {
+            f.accent = match light { Word(w) => w, Hex(h) => syntax.hex(h), _ => { bad(var p, "an accent is a name or a color", "neutral, iris, lagoon, ember, moss, or a color such as #b13571"); "neutral" } }
+            f.accent_at = where
+            continue
+        }
+        var dark = light
+        if eat(var p, "|") { dark = value(var p) } else { bad(var p, "`{name}` needs a second color for dark screens", "write both: {name}: #166b4b | #95e0bb") }
+        match light {
+            Hex(a) => { match dark { Hex(b) => f.colors.push(syntax.Color { name: name, light: a, dark: b, at: where }), _ => bad(var p, "a theme color has to be written with #", "") } }
+            _ => bad(var p, "a theme color has to be written with #", "for example {name}: #166b4b | #95e0bb")
+        }
+    }
+}
+fn next_if_stuck(var p: Parser, was: syntax.At) { if syntax.same_at(at(p), was) { next(var p) } }
+fn style(var p: Parser, var f: syntax.File) {
+    next(var p)
+    let where = at(p)
+    let name = word(p)
+    if name == "" { bad(var p, "a style needs a name", "for example: style quiet \{ color: text-soft \}"); skip(var p); return }
+    next(var p)
+    if not want(var p, "\{", "after the style name") { skip(var p); return }
+    let body = items(var p)
+    for i in body { match i { Child(n) => syntax.note(var p.issues, "error", "style", n.at, "a style holds properties, not elements", "use a component to reuse elements"), _ => {} } }
+    for s in f.styles { if s.name == name { syntax.note(var p.issues, "error", "style", where, "there is already a style named `{name}` on line {s.at.line}", "USML has no cascade, so each style is written once") } }
+    f.styles.push(syntax.Style { name: name, body: body, at: where })
+}
+fn component(var p: Parser, var f: syntax.File) {
+    next(var p)
+    let where = at(p)
+    let name = word(p)
+    if not capital(name) { bad(var p, "a component name starts with a capital letter", "for example: component ServiceRow(name: text) \{ ... \}"); skip(var p); return }
+    next(var p)
+    let params = parameters(var p, "parameter")
+    if not want(var p, "\{", "to open the component") { skip(var p); return }
+    f.components.push(syntax.Component { name: name, params: params, root: items(var p), at: where })
+}
+fn parameters(var p: Parser, what: Text) -> List[syntax.Param] {
+    var params: List[syntax.Param] = []
+    if eat(var p, "(") {
+        while true {
+            blank(var p)
+            if ended(p) or eat(var p, ")") { break }
+            let here = at(p)
+            let n = word(p)
+            if n == "" { bad(var p, "expected a {what} name, found {found(p)}", ""); skip(var p); return params }
+            next(var p)
+            var kind = "text"
+            if want(var p, ":", "and a type after the {what} name") {
+                kind = word(p)
+                if not ["text", "number", "color", "yesno", "word"].contains(kind) { bad(var p, "`{kind}` is not a type", "use text, number, color, yesno or word") }
+                next(var p)
+            }
+            if eat(var p, "=") { params.push(syntax.Param { name: n, kind: kind, value: value(var p), required: false, at: here }) } else { params.push(syntax.Param { name: n, kind: kind, value: syntax.Val.Word(""), required: true, at: here }) }
+        }
+    }
+    return params
+}
+// The name of a feature that `usml 0.1` files can't use.
+fn since(var p: Parser, what: Text) { if not p.newer { bad(var p, "{what} came with USML 0.2, but this file says it is older", "change the first line to `usml 0.2`") } }
+// `data name(column: type, ...) { one row on each line }`
+fn data(var p: Parser, var f: syntax.File) {
+    since(var p, "`data`")
+    next(var p)
+    let where = at(p)
+    let name = word(p)
+    if name == "" or not sign_after(p, "(") { bad(var p, "`data` needs a name and its columns", "for example: data services(name: text, state: text) \{ ... \}"); skip(var p); return }
+    next(var p)
+    let columns = parameters(var p, "column")
+    for c in columns { if ["number", "first", "last"].contains(c.name) { syntax.note(var p.issues, "error", "data", c.at, "every row already has `{c.name}`", "give this column another name") } }
+    for d in f.data { if d.name == name { syntax.note(var p.issues, "error", "data", where, "there is already data named `{name}` on line {d.at.line}", "") } }
+    var rows: List[List[syntax.Val]] = []
+    if not want(var p, "\{", "to open the rows") { skip(var p); return }
+    while true {
+        blank(var p)
+        if ended(p) { syntax.note(var p.issues, "error", "syntax", where, "these rows are never closed", "add a `\}`"); break }
+        if eat(var p, "\}") { break }
+        let row_at = at(p)
+        var row: List[syntax.Val] = []
+        while not line_end(p) {
+            let here = at(p)
+            let before = p.i
+            let v = value(var p)
+            if p.i == before { skip(var p); break }
+            if row.len < columns.len and not syntax.suits(v, columns[row.len].kind) { syntax.note(var p.issues, "error", "data", here, "`{columns[row.len].name}` takes a {columns[row.len].kind}, but this is a {syntax.kind_of(v)}", "") }
+            row.push(v)
+            eat(var p, ",")
+        }
+        if row.len > columns.len { syntax.note(var p.issues, "error", "data", row_at, "this row has {row.len} values, but there are only {columns.len} columns", ""); continue }
+        while row.len < columns.len {
+            let c = columns[row.len]
+            if c.required { syntax.note(var p.issues, "error", "data", row_at, "this row has no `{c.name}`", "give it one, or give the column a value to fall back on: {c.name}: {c.kind} = ...") }
+            row.push(c.value)
+        }
+        rows.push(row)
+    }
+    f.data.push(syntax.Data { name: name, columns: columns, rows: rows, at: where })
+}
+// What is inside { }, up to and including the closing brace.
+fn items(var p: Parser) -> List[syntax.Item] {
+    var out: List[syntax.Item] = []
+    let opened = at(p)
+    p.depth += 1
+    if p.depth > 60 {
+        bad(var p, "this is nested more than 60 levels deep", "move the inner parts into a component")
+        while not ended(p) { next(var p) }
+    }
+    while true {
+        blank(var p)
+        if ended(p) { syntax.note(var p.issues, "error", "syntax", opened, "this block is never closed", "add a `\}`"); break }
+        if eat(var p, "\}") { break }
+        let where = at(p)
+        let w = word(p)
+        match p.t[p.i].tok {
+            // A bare text is a run of words, for use inside `text`.
+            Text(t) => {
+                since(var p, "text made of parts")
+                next(var p)
+                p.ids += 1
+                out.push(syntax.Item.Child(syntax.Node { kind: "words", styles: [], text: t, has_text: true, args: [], body: [], at: where, id: p.ids }))
+                continue
+            }
+            _ => {}
+        }
+        if w == "" { bad(var p, "expected a property or an element, found {found(p)}", ""); skip(var p); next_if_stuck(var p, where); continue }
+        if w == "when" { out.push(condition(var p)); continue }
+        if w == "each" { out.push(each(var p)); continue }
+        if w == "slot" { next(var p); out.push(syntax.Item.Slot(where)); continue }
+        if sign_after(p, ":") {
+            next(var p)
+            next(var p)
+            var vals: List[syntax.Val] = []
+            while not line_end(p) and not is(p, ",") {
+                let before = p.i
+                vals.push(value(var p))
+                if p.i == before { skip(var p); break }
+            }
+            if vals.len == 0 { bad(var p, "`{w}` has no value", "") }
+            out.push(syntax.Item.Set(syntax.Prop { name: w, vals: vals, at: where, from: "here" }))
+            continue
+        }
+        out.push(syntax.Item.Child(node(var p)))
+    }
+    p.depth -= 1
+    return out
+}
+fn each(var p: Parser) -> syntax.Item {
+    let where = at(p)
+    since(var p, "`each`")
+    next(var p)
+    let name = word(p)
+    if name != "" { next(var p) }
+    if name == "" or word(p) != "in" { bad(var p, "expected `each name in data`, found {found(p)}", "for example: each service in services \{ ... \}"); skip(var p); return syntax.Item.Slot(where) }
+    next(var p)
+    let data = word(p)
+    if data == "" { bad(var p, "expected the name of some data, found {found(p)}", "") } else { next(var p) }
+    var tests: List[syntax.Test] = []
+    if word(p) == "when" { next(var p); tests = conditions(var p) }
+    var body: List[syntax.Item] = []
+    if want(var p, "\{", "to open what is repeated") { body = items(var p) } else { skip(var p) }
+    return syntax.Item.Each(syntax.Loop { name: name, data: data, tests: tests, body: body, empty: otherwise(var p), at: where })
+}
+fn otherwise(var p: Parser) -> List[syntax.Item] {
+    let back = p.i
+    blank(var p)
+    if word(p) != "else" { p.i = back; return [] }
+    next(var p)
+    if word(p) == "when" { return [condition(var p)] }
+    return if want(var p, "\{", "after `else`") { items(var p) } else { [] }
+}
+fn condition(var p: Parser) -> syntax.Item {
+    next(var p)
+    let tests = conditions(var p)
+    if not want(var p, "\{", "after the condition") { skip(var p); return syntax.Item.When(tests, [], []) }
+    let yes = items(var p)
+    return syntax.Item.When(tests, yes, otherwise(var p))
+}
+// A name, which can have a second part after a dot: service.state
+fn path(var p: Parser) -> Text {
+    var name = word(p)
+    if name == "" { return "" }
+    next(var p)
+    while is(p, ".") {
+        next(var p)
+        if word(p) == "" { bad(var p, "expected a name after the dot, found {found(p)}", ""); return name }
+        name += "." + word(p)
+        next(var p)
+    }
+    return name
+}
+fn conditions(var p: Parser) -> List[syntax.Test] {
+    var tests: List[syntax.Test] = []
+    while true {
+        let here = at(p)
+        let negate = word(p) == "not"
+        if negate { next(var p) }
+        let left = path(var p)
+        if left == "" { bad(var p, "expected a condition after `when`, found {found(p)}", "for example: when width < 600 \{ ... \}"); break }
+        var op = ""
+        for s in ["<=", ">=", "==", "!=", "<", ">"] { if op == "" and is(p, s) { op = s } }
+        if op == "" { tests.push(syntax.Test { left: left, op: "", right: syntax.Val.Word(""), negate: negate, at: here }) } else {
+            next(var p)
+            tests.push(syntax.Test { left: left, op: op, right: value(var p), negate: negate, at: here })
+        }
+        if word(p) != "and" { break }
+        next(var p)
+    }
+    return tests
+}
+fn node(var p: Parser) -> syntax.Node {
+    let kind = word(p)
+    p.ids += 1
+    var n = syntax.Node { kind: kind, styles: [], text: [], has_text: false, args: [], body: [], at: at(p), id: p.ids }
+    next(var p)
+    if capital(kind) {
+        if eat(var p, "(") {
+            while true {
+                blank(var p)
+                if ended(p) or eat(var p, ")") { break }
+                let here = at(p)
+                let name = word(p)
+                if name == "" or not sign_after(p, ":") { bad(var p, "expected `name: value`, found {found(p)}", ""); skip(var p); return n }
+                next(var p)
+                next(var p)
+                n.args.push(syntax.Arg { name: name, val: value(var p), at: here })
+            }
+        }
+    } else {
+        while word(p) != "" {
+            n.styles.push(syntax.Arg { name: word(p), val: syntax.Val.Word(""), at: at(p) })
+            next(var p)
+        }
+        match p.t[p.i].tok { Text(t) => { n.text = t; n.has_text = true; next(var p) }, _ => {} }
+    }
+    if eat(var p, "\{") { n.body = items(var p) } else if not line_end(p) and not is(p, ",") {
+        bad(var p, "expected `\{` or the end of the line after `{kind}`, found {found(p)}", "")
+        skip(var p)
+    }
+    return n
+}
+fn value(var p: Parser) -> syntax.Val {
+    if eat(var p, "\{") {
+        let name = path(var p)
+        if name == "" { bad(var p, "expected a parameter name after `\{`, found {found(p)}", ""); return syntax.Val.Word("") }
+        want(var p, "\}", "after the parameter name")
+        return syntax.Val.Ref(name)
+    }
+    let v = match p.t[p.i].tok {
+        Word(w) => syntax.Val.Word(w)
+        Number(n) => syntax.Val.Num(n)
+        Unit(n) => syntax.Val.Unit(n)
+        Percent(n) => syntax.Val.Pct(n)
+        Hex(h) => syntax.Val.Hex(h)
+        Text(t) => syntax.Val.Str(t)
+        _ => { bad(var p, "expected a value, found {found(p)}", ""); return syntax.Val.Word("") }
+    }
+    next(var p)
+    return v
+}

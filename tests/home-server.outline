@@ -1,0 +1,32 @@
+page "Home server"
+  main
+    region "Backups"
+      heading "Everything is backed up" (level 1)
+      text "Last run finished at 3:12 this morning. 14 services, 1.8 TB, no errors."
+      button "Back up now" (does start-backup)
+    region "Services"
+      heading "Services" (level 2)
+      list
+        list item
+          text "Drive"
+          text "412 GB used, synced a minute ago"
+          text "Running"
+        list item
+          text "Vault"
+          text "Locked. Three devices trusted"
+          text "Running"
+        list item
+          text "Calendar"
+          text "Update 2.4 is ready to install"
+          text "Update"
+        list item
+          text "Search"
+          text "Paused while the index rebuilds"
+          text "Paused"
+    region "Storage"
+      heading "Storage" (level 2)
+      meter "Photos and video" (62%)
+      meter "Backups" (81%)
+      meter "Documents" (14%)
+      switch "Copy to the USB drive at night" (on, does usb-copy)
+      link "See what is taking up room" (to storage)

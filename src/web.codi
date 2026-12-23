@@ -1,0 +1,64 @@
+// The engine as one WebAssembly call, for editors. Reads a line of settings and then a USML file, and answers in JSON.
+//
+//     width height scale theme accent page draw|widths|format
+use std.json
+use catalog
+use engine
+use fonts
+use gcui
+use png
+use raster
+use scene
+use syntax
+use tidy
+
+fn n(v: Float) -> json.Json = json.Json.Decimal(to_float(syntax.round(v * 100.0)) / 100.0)
+fn i(v: Int) -> json.Json = json.Json.Number(v)
+fn t(v: Text) -> json.Json = json.Json.Text(v)
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+fn base64(d: List[Int]) -> Text {
+    var l: List[Text] = []
+    for k in 0..64 { l.push(LETTERS.slice(k, k + 1)) }
+    var out = ""
+    var at = 0
+    while at + 2 < d.len {
+        let v = (d[at] << 16) + (d[at + 1] << 8) + d[at + 2]
+        out += l[v >> 18]
+        out += l[(v >> 12) & 63]
+        out += l[(v >> 6) & 63]
+        out += l[v & 63]
+        at += 3
+    }
+    if d.len - at == 1 { let v = d[at] << 16; out += l[v >> 18] + l[(v >> 12) & 63] + "==" }
+    if d.len - at == 2 { let v = (d[at] << 16) + (d[at + 1] << 8); out += l[v >> 18] + l[(v >> 12) & 63] + l[(v >> 6) & 63] + "=" }
+    return out
+}
+fn issue(x: syntax.Issue) -> json.Json = json.Json.Object([json.field("level", t(x.level)), json.field("code", t(x.code)), json.field("line", i(x.at.line)), json.field("col", i(x.at.col)), json.field("len", i(x.at.len)), json.field("text", t(x.text)), json.field("help", t(x.help))])
+fn prop(p: syntax.Prop) -> json.Json = json.Json.Object([json.field("name", t(p.name)), json.field("value", t(syntax.show_all(p.vals))), json.field("line", i(p.at.line)), json.field("from", t(p.from))])
+fn spot(s: scene.Spot) -> json.Json = json.Json.Object([
+    json.field("kind", t(s.kind)), json.field("role", t(s.role)), json.field("name", t(s.name)), json.field("state", t(s.state)), json.field("depth", i(s.depth)), json.field("line", i(s.at.line)),
+    json.field("x", n(s.x)), json.field("y", n(s.y)), json.field("w", n(s.w)), json.field("h", n(s.h)), json.field("offered", n(s.offered)), json.field("props", json.Json.List(s.props.map(prop))),
+])
+fn main() -> ! uses io {
+    let all = try read_input()
+    let cut = all.find("\n")
+    let o = all.slice(0, cut).split(" ")
+    let v = engine.View { width: to_float(try o[0].parse_int()), height: to_float(try o[1].parse_int()), dark: o[3] == "dark", accent: if o[4] == "file" { "" } else { o[4] }, page: try o[5].parse_int(), data: "" }
+    let source = all.slice(cut + 1, all.len)
+    if o[6] == "format" { print(json.write(json.Json.Object([json.field("text", t(try tidy.format(source)))]), 0)); return }
+    if o[6] == "widths" {
+        let p = engine.plan(source, v)
+        var found: List[engine.Range] = []
+        if engine.errors(p.issues) == 0 { found = engine.widths(p, v, fonts.load(), 320, 1400, 12) }
+        print(json.write(json.Json.List(found.map(fn(r) = json.Json.Object([json.field("from", i(r.from)), json.field("to", i(r.to)), json.field("issue", issue(r.issue))]))), 0))
+        return
+    }
+    let k = to_float(try o[2].parse_int())
+    let r = engine.run(source, v, fonts.load())
+    let fits = r.scene.h * k <= 16000.0
+    let picture = if r.scene.ops.len > 0 and fits { base64(png.encode(raster.paint(r.scene, r.fonts, k))) } else { "" }
+    print(json.write(json.Json.Object([
+        json.field("w", n(r.scene.w)), json.field("h", n(r.scene.h)), json.field("shapes", i(r.scene.ops.len)), json.field("tokens", t(gcui.SOURCE)),
+        json.field("pages", json.texts(r.pages)), json.field("issues", json.Json.List(r.issues.map(issue))), json.field("spots", json.Json.List(r.scene.spots.map(spot))), json.field("outline", t(scene.outline(r.scene))), json.field("png", t(picture)),
+        ]), 0))
+}

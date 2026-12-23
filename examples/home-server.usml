@@ -1,0 +1,96 @@
+usml 0.1
+
+// A home server at a glance. Sample data.
+
+theme {
+  accent: lagoon
+  hero: #0b3b45 | #0e2f37
+  hero-text: #d7faff | #d7faff
+}
+
+style quiet { size: support; color: text-soft }
+style sheet { fill: surface; radius: lg; pad: 6u }
+
+component Service(
+  icon: word, name: text, detail: text,
+  state: text, tone: word = positive
+) {
+  item {
+    pad: 3u 0
+    icon "" { name: {icon}; color: text-soft }
+    column {
+      width: fill
+      text "{name}" { weight: semibold }
+      text quiet "{detail}"
+    }
+    badge "{state}" { tone: {tone} }
+  }
+}
+
+page "Home server" {
+  lang: "en"
+
+  main {
+    pad: 8u
+    gap: 6u
+    max-width: 1240
+    place: center
+    when width < compact { pad: 4u; gap: 4u }
+
+    section {
+      label: "Backups"
+      fill: hero
+      color: hero-text
+      radius: xl
+      pad: 10u
+      gap: 6u
+      when width < compact { pad: 6u; radius: lg }
+
+      heading "Everything is backed up" { level: 1; size: display; max-width: 720 }
+      row {
+        gap: 4u
+        when width < compact { flow: column }
+        text "Last run finished at 3:12 this morning. 14 services, 1.8 TB, no errors." { max-width: 560 }
+        space
+        button "Back up now" { icon: sync; action: start-backup; fill: #d7faff }
+      }
+    }
+
+    grid {
+      columns: 5
+      gap: 6u
+      when width < 860 { columns: 1; gap: 4u }
+
+      section sheet {
+        label: "Services"
+        span: 3
+        gap: 2u
+        when width < 420 { pad: 4u }
+        heading "Services"
+        list {
+          Service(icon: folder, name: "Drive", detail: "412 GB used, synced a minute ago", state: "Running")
+          divider
+          Service(icon: lock, name: "Vault", detail: "Locked. Three devices trusted", state: "Running")
+          divider
+          Service(icon: calendar, name: "Calendar", detail: "Update 2.4 is ready to install", state: "Update", tone: warning)
+          divider
+          Service(icon: search, name: "Search", detail: "Paused while the index rebuilds", state: "Paused", tone: neutral)
+        }
+      }
+
+      section sheet {
+        label: "Storage"
+        span: 2
+        gap: 5u
+        when width < 420 { pad: 4u }
+        heading "Storage"
+        meter "Photos and video" { value: 62 }
+        meter "Backups" { value: 81; tone: warning }
+        meter "Documents" { value: 14 }
+        space
+        toggle "Copy to the USB drive at night" { on: yes; action: usb-copy }
+        link "See what is taking up room" { to: "storage" }
+      }
+    }
+  }
+}

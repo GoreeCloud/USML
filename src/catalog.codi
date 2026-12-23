@@ -1,0 +1,78 @@
+// Every element and property in USML 0.1. One table, so the checker, the editor help and the documents agree.
+
+pub const CONTAINERS = "page,column,row,stack,grid,section,nav,main,aside,header,footer,form,list,item,table,head,line,cell"
+pub const LEAVES = "heading,text,link,button,field,toggle,badge,meter,image,icon,divider,space,choice,words,strong,select,checkbox,slider,destination"
+
+pub fn is_container(kind: Text) -> Bool = CONTAINERS.split(",").contains(kind)
+pub fn is_element(kind: Text) -> Bool = is_container(kind) or LEAVES.split(",").contains(kind)
+pub fn elements() -> List[Text] = "{CONTAINERS},{LEAVES}".split(",")
+
+// name | what it takes | elements it fits, or `any`, `boxes` (containers) and `words` (elements that show text) | what it does
+fn table() -> List[Text] = [
+    "width|size|any|fill, hug, points or %",
+    "height|size|any|fill, hug, points or %. fill always works",
+    "min-width|length|any|never narrower than this",
+    "max-width|length|any|never wider than this",
+    "min-height|length|any|never shorter than this",
+    "max-height|length|any|never taller than this",
+    "pad|sides|any|space inside: all, or vertical horizontal, or top right bottom left",
+    "gap|length|boxes|space between the parts",
+    "flow|flow|boxes,destination|column, row, stack or grid. On a destination, column puts the icon above its name",
+    "align|align|any|where the content sits: start center end, top middle bottom, or spread",
+    "place|align|any|where this element sits inside its parent",
+    "wrap|yesno|boxes|a row goes on to a new line when it is full",
+    "columns|columns|boxes|a number, or `fit 240` for as many as there is room for",
+    "span|count|any|how many grid columns to take",
+    "fill|color|any|background color. Text on it gets the matching ink by itself",
+    "color|color|any|text and icon color",
+    "stroke|stroke|any|outline: a width and a color",
+    "radius|radius|any|corner rounding: sm md lg xl full, or points",
+    "shadow|count|any|0 to 4, from GC UI elevation",
+    "size|type|heading,text,link,badge,button,icon,words|display title section heading body support label, or points",
+    "weight|weight|heading,text,link,words,button|regular or semibold",
+    "lines|count|heading,text,link|most lines to show before shortening with …",
+    "level|count|heading|1 to 6, its place in the outline",
+    "label|text|any|the name that assistive technology reads",
+    "decorative|yesno|image,icon|says nothing, so assistive technology skips it",
+    "alt|text|image|what the picture shows",
+    "action|word|button,toggle,field,choice,form,item,select,checkbox,slider,cell|the name of what the host app should do",
+    "to|text|link,item,destination|where a link leads",
+    "look|look|button|primary, secondary, quiet or danger",
+    "icon|word|button,badge,text,destination,field|a GC UI icon shown with the text",
+    "name|word|icon|a GC UI icon",
+    "value|value|field,meter,choice,select,slider|text in a field, 0 to 100 on a meter, or the option that is chosen",
+    "range|range|slider|the lowest and highest value",
+    "current|yesno|destination,item|the place people are in, or the entry they are looking at",
+    "count|count|destination|a number shown beside the name, such as how many are waiting",
+    "secret|yesno|field|shows dots in place of what is written, everywhere",
+    "font|font|text,words,field|ui, or mono for codes and commands",
+    "scroll|yesno|boxes|content that is taller than this element scrolls inside it",
+    "names-row|yesno|cell|this cell says what its row is about",
+    "sort|sort|cell|for headings: up, down, or yes for a column that can be sorted",
+    "announce|yesno|any|read out by assistive technology when it changes",
+    "options|texts|choice,select|what can be chosen, in order",
+    "hint|text|field|example shown while a field is empty",
+    "on|yesno|toggle,checkbox|whether it starts switched on",
+    "disabled|yesno|button,field,toggle,choice,select,checkbox,slider|visible, but can't be used",
+    "tone|tone|badge,meter|neutral accent positive warning negative",
+    "source|text|image|the name of a packaged picture",
+    "lang|text|page,text,section|language, such as en or es-MX",
+    "id|word|any|a name that tests and host apps can rely on",
+]
+
+// What came with USML 0.3. Older files have to raise their version before they use it.
+const NEW = "select,checkbox,slider,destination,range,current,count,secret,font,scroll,names-row,sort,announce"
+pub fn is_new(name: Text) -> Bool = NEW.split(",").contains(name)
+pub struct Rule { pub name: Text, pub takes: Text, pub fits: Text, pub does: Text }
+pub fn rules() -> List[Rule] {
+    var out: List[Rule] = []
+    for l in table() {
+        let p = l.split("|")
+        out.push(Rule { name: p[0], takes: p[1], fits: p[2], does: p[3] })
+    }
+    return out
+}
+pub fn fits(r: Rule, kind: Text) -> Bool {
+    for f in r.fits.split(",") { if f == "any" or f == kind or (f == "boxes" and is_container(kind)) { return true } }
+    return false
+}

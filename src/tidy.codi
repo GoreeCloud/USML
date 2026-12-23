@@ -1,0 +1,138 @@
+// `usml format`: one layout for every file. It keeps the author's lines and comments, and only changes the space in
+// between. Rows of data are lined up in columns.
+use lexer
+use syntax
+
+struct Line { text: Text, comment: Text, words: List[Text], data: Bool }
+
+fn sign(t: lexer.Tok) -> Text = match t { Sign(s) => s, _ => "" }
+fn spelled(src: List[Text], t: lexer.Token) -> Text {
+    // Exactly as it was written, so nothing is lost: numbers keep their digits and texts their escapes.
+    let c = src[t.at.line - 1].chars()
+    var out = ""
+    for i in t.at.col - 1..t.at.col - 1 + t.at.len { if i < c.len { out += c[i] } }
+    return out
+}
+// Where a comment starts on a line, or -1. A // inside a text is not one.
+fn comment(l: Text) -> Int {
+    var quoted = false
+    var i = 0
+    while i < l.len {
+        let c = l.byte(i)
+        if quoted and c == 92 { i += 2; continue }
+        if c == 34 { quoted = not quoted }
+        if not quoted and c == 47 and i + 1 < l.len and l.byte(i + 1) == 47 { return i }
+        i += 1
+    }
+    return -1
+}
+fn same(a: List[lexer.Token], b: List[lexer.Token], sa: List[Text], sb: List[Text]) -> Bool {
+    let x = a.filter(solid).map(fn(t) = spelled(sa, t))
+    return x == b.filter(solid).map(fn(t) = spelled(sb, t))
+}
+fn solid(t: lexer.Token) -> Bool = match t.tok { Line => false, End => false, _ => true }
+
+// The tidy form, or an error if the file can't be read as USML yet.
+pub fn format(source: Text) -> Text! {
+    let src = source.split("\n").map(fn(l) = if l.ends_with("\r") { l.slice(0, l.len - 1) } else { l })
+    let lexed = lexer.read(src.join("\n"))
+    if lexed.issues.len > 0 { fail "line {lexed.issues[0].at.line}: {lexed.issues[0].text}" }
+    var by_line: List[List[lexer.Token]] = []
+    for l in src { by_line.push([]) }
+    for t in lexed.tokens { if solid(t) and t.at.line <= src.len { by_line[t.at.line - 1].push(t) } }
+    var out: List[Line] = []
+    var depth = 0
+    var in_data = false
+    var opened_data = false
+    for n in 0..src.len {
+        let tokens = by_line[n]
+        let at = comment(src[n])
+        let note = if at < 0 { "" } else { src[n].slice(at, src[n].len).trim() }
+        var text = ""
+        var words: List[Text] = []
+        var indent = depth
+        // Closing marks at the start of a line belong to the level outside.
+        for t in tokens { let s = sign(t.tok); if s == "\}" or s == ")" { indent -= 1 } else { break } }
+        if tokens.len > 0 and depth == 0 { match tokens[0].tok { Word(w) => opened_data = w == "data", _ => {} } }
+        var ref = false
+        for i in 0..tokens.len {
+            let s = sign(tokens[i].tok)
+            let w = spelled(src, tokens[i])
+            let before = if i > 0 { sign(tokens[i - 1].tok) } else { "" }
+            let opens = s == "\{" and i > 0 and reference(tokens, i)
+            let closes = s == "\}" and ref
+            let tight = i == 0 or s == ":" or s == ";" or s == "," or s == "." or s == ")" or before == "." or before == "(" or (s == "(" and i > 0) or (ref and not (s == "\{")) or (before == "\{" and ref)
+            if not tight { text += " " }
+            text += w
+            if opens { ref = true; words.push(w); continue }
+            if ref { words[words.len - 1] = words[words.len - 1] + w; if closes { ref = false }; continue }
+            words.push(w)
+            if s == "\{" or s == "(" { depth += 1; if s == "\{" and opened_data and depth == 1 { in_data = true } }
+            if s == "\}" or s == ")" { depth -= 1; if depth == 0 { in_data = false } }
+        }
+        if depth < 0 { fail "line {n + 1}: there is a closing mark with nothing to close" }
+        let row = in_data and tokens.len > 0 and depth == 1 and sign(tokens[tokens.len - 1].tok) != "\{"
+        // At most one empty line in a row.
+        if text == "" and note == "" and (out.len == 0 or (out[out.len - 1].text == "" and out[out.len - 1].comment == "")) { continue }
+        var pad = ""
+        for k in 0..indent { pad += "  " }
+        out.push(Line { text: if text == "" { if note == "" { "" } else { pad } } else { pad + text }, comment: note, words: words, data: row })
+    }
+    if depth != 0 { fail "a block is never closed" }
+    line_up(var out)
+    var result = ""
+    for l in out { result += l.text + (if l.comment == "" { "" } else if l.text.trim() == "" { l.comment } else { "  " + l.comment }) + "\n" }
+    let done = result.trim() + "\n"
+    // The tidy file has to say exactly what the old one said.
+    let lines = done.split("\n")
+    if not same(lexed.tokens, lexer.read(done).tokens, src, lines) { fail "internal error: tidying this file would change it, so it was left alone" }
+    return done
+}
+// A brace that starts \{name\} and not a block: a name, maybe with dots, and a closing brace, where a value is expected.
+fn reference(t: List[lexer.Token], i: Int) -> Bool {
+    var k = i + 1
+    var want_name = true
+    while k < t.len {
+        match t[k].tok {
+            Word(w) => { if not want_name { return false }; want_name = false }
+            Sign(s) => { if s == "." and not want_name { want_name = true } else { return s == "\}" and not want_name and value_place(t, i) } }
+            _ => return false
+        }
+        k += 1
+    }
+    return false
+}
+fn value_place(t: List[lexer.Token], i: Int) -> Bool {
+    var k = i - 1
+    while k >= 0 {
+        let s = sign(t[k].tok)
+        if s == ":" or s == "==" or s == "!=" or s == "<" or s == ">" or s == "<=" or s == ">=" { return true }
+        if s == ";" or s == "\{" or s == "," or s == "(" { return false }
+        k -= 1
+    }
+    return false
+}
+fn line_up(var out: List[Line]) {
+    var i = 0
+    while i < out.len {
+        if not out[i].data { i += 1; continue }
+        var end = i
+        while end < out.len and out[end].data { end += 1 }
+        var wide: List[Int] = []
+        for r in i..end {
+            for c in 0..out[r].words.len {
+                let n = out[r].words[c].chars().len
+                if c == wide.len { wide.push(n) } else if n > wide[c] { wide[c] = n }
+            }
+        }
+        for r in i..end {
+            var text = "  "
+            for c in 0..out[r].words.len {
+                text += out[r].words[c]
+                if c < out[r].words.len - 1 { for k in 0..wide[c] - out[r].words[c].chars().len + 1 { text += " " } }
+            }
+            out[r].text = text
+        }
+        i = end
+    }
+}

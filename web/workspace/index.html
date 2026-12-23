@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>USML workspace</title>
+<meta name="claude:search" content="A live code editor for USML, a language that joins markup and styling. Type on the left and a native engine draws the page on the right, with a width slider that marks every width at which something does not fit, light and dark themes, accent colors, error messages with one-tap fixes, and an inspector that says where every property came from. Similar to a code playground, sandbox or live preview.">
+<style>
+:root{color-scheme:light dark;--canvas:light-dark(#ececec,#0c0c0c);--surface:light-dark(#fff,#1c1c1c);--tonal:light-dark(#f1f1f1,#292929);--ink:light-dark(#202020,#f4f4f4);--soft:light-dark(#525252,#d0d0d0);--line:light-dark(#d2d2d2,#444);--go:light-dark(#00697a,#8be7f1);--go-ink:light-dark(#fff,#003a42);--go-soft:light-dark(#c4f2f4,#19525b);--bad:light-dark(#b3261e,#ffb4ab);--warn:light-dark(#8a4a00,#ffce83);--str:light-dark(#166b4b,#95e0bb);--num:light-dark(#8a3a12,#ffb79f);--name:light-dark(#5146c8,#bfb8ff);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template-rows:auto 1fr}
+button,select,textarea,input{font:inherit;color:inherit}
+button,select{min-height:44px;border:0;border-radius:99px;background:none;padding:0 16px;cursor:pointer}
+button:hover,select:hover{background:var(--tonal)}button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color:var(--surface)}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:8px 16px}
+h1{font-size:19px;font-weight:650;letter-spacing:-.01em;margin:0 8px 0 4px}
+.group{display:flex;flex-wrap:wrap;gap:2px;background:var(--surface);border-radius:99px;padding:3px}.group button,.group select{min-height:44px;font-size:15px}.group select{background:var(--surface);padding-right:10px}
+.push{margin-left:auto}
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:12px;padding:0 12px 12px;min-height:0}
+section{background:var(--surface);border-radius:26px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+@media(max-width:860px){html,body{height:auto}main{grid-template-columns:minmax(0,1fr)}#page{order:-1}#code{height:560px}.push{margin-left:0}}
+</style>
+<header>
+  <h1>USML workspace</h1>
+  <div class="group" role="group" aria-label="Example files" id="files"></div>
+  <div class="group push"><button id="tidy">Tidy</button><button id="theme" aria-pressed="false">Dark page</button><label><span hidden>Accent</span><select id="accent" aria-label="Accent color"><option value="file">Accent from file</option><option>neutral</option><option>iris</option><option>lagoon</option><option>ember</option><option>moss</option></select></label></div>
+</header>
+<main>
+
+<style>
+.edit{flex:1;position:relative;overflow:auto;min-height:0;background:var(--surface)}
+.edit pre,.edit textarea{margin:0;padding:18px 18px 40px 58px;font:14px/22px var(--mono);white-space:pre;tab-size:2;border:0;letter-spacing:0}
+@media(pointer:coarse){.edit pre,.edit textarea{font-size:16px;line-height:24px}}
+.edit pre{min-width:max-content;min-height:100%;pointer-events:none;position:relative}
+.edit textarea{position:absolute;inset:0;width:100%;height:100%;resize:none;background:none;color:transparent;caret-color:var(--ink);overflow:hidden;outline:none}
+.edit textarea::selection{background:color-mix(in srgb,var(--go) 30%,transparent)}
+section:has(textarea:focus){box-shadow:0 0 0 3px var(--go)}
+.ln{position:absolute;left:0;width:44px;text-align:right;color:var(--soft);opacity:.7;user-select:none}
+.c{color:var(--soft);font-style:italic}.s{color:var(--str)}.n{color:var(--num)}.k{color:var(--name);font-weight:600}.p{color:var(--go)}
+.row{display:block;margin:0 -18px 0 -58px;padding:0 18px 0 58px}.row.on{background:var(--tonal)}
+u{text-decoration:underline wavy var(--bad);text-underline-offset:3px;text-decoration-skip-ink:none}u.w{text-decoration-color:var(--warn)}
+#notes{border-top:1px solid var(--line);max-height:38%;overflow:auto;padding:6px}
+#notes p{margin:0;padding:10px 14px;color:var(--soft);font-size:15px}
+.note{display:flex;align-items:center;gap:6px;border-radius:18px;padding:2px 6px 2px 2px}.note:hover{background:var(--tonal)}
+.note>button:first-child{flex:1;text-align:left;border-radius:16px;padding:8px 12px;font-size:15px;line-height:1.4;background:none}
+.note b{font-weight:600}.note .e{color:var(--bad)}.note .w{color:var(--warn)}.note small{display:block;font-size:14px;color:var(--soft)}
+.fix{background:var(--go);color:var(--go-ink);font-size:15px;font-weight:600}.fix:hover{background:var(--go);filter:brightness(1.1)}
+</style>
+<section id="code" aria-label="Code">
+  <div class="edit"><pre id="paint" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="USML source" aria-describedby="keys"></textarea></div>
+  <span id="keys" hidden>Tab indents. Press Escape first to leave the editor with Tab.</span>
+  <div id="notes" role="status"></div>
+</section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 14px 8px 8px}.bar button{font-size:15px;padding:0 14px}.bar select{font-size:15px;background:var(--tonal);max-width:100%}
+.bar label{display:flex;align-items:center;gap:10px;flex:1 1 180px}.bar input{flex:1;accent-color:var(--go);height:44px;margin:0}.bar output{font-variant-numeric:tabular-nums;font-size:15px;color:var(--soft);min-width:5.4em;text-align:right}
+.rule{position:relative;flex:1;display:flex}.rule input{width:100%;position:relative}
+#zones{position:absolute;left:8px;right:8px;bottom:1px;height:7px;pointer-events:none}#zones i{position:absolute;top:0;bottom:0;min-width:4px;background:var(--warn);border-radius:4px}
+.fits{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:0 14px 6px 22px;margin:0;font-size:15px;color:var(--soft);min-height:44px}.fits button{background:var(--tonal);font-size:15px;color:var(--ink);padding:0 14px}
+.stage{flex:2.6;overflow:auto;background:var(--canvas);min-height:280px;padding:16px;margin:0 8px;border-radius:18px}
+.shot{position:relative;margin:0 auto;line-height:0;border-radius:14px;overflow:hidden;box-shadow:0 10px 32px #0002;cursor:crosshair;max-width:100%}
+.shot img{width:100%;height:auto;display:block}.shot.old{opacity:.45}
+.mark{position:absolute;border:2px solid var(--go);border-radius:6px;pointer-events:none;box-shadow:0 0 0 2px var(--surface)}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;padding:8px 8px 0}.tabs button{font-size:15px}
+.look{flex:1;overflow:auto;padding:10px 18px 14px;min-height:150px;font-size:15px}
+.look h2{font-size:17px;margin:4px 0 2px;font-weight:650}.look p{margin:0 0 8px;color:var(--soft)}
+.look ul{list-style:none;margin:0;padding:0}.look li button{width:100%;display:flex;flex-wrap:wrap;gap:0 14px;text-align:left;border-radius:12px;padding:8px 10px;min-height:40px;align-items:baseline}
+.look li code{font:14px/1.5 var(--mono)}.look li span{color:var(--soft);margin-left:auto}.look li.off code{text-decoration:line-through;opacity:.65}
+.tree{font:14px/1.75 var(--mono);white-space:pre-wrap;margin:0}
+.foot{padding:8px 18px 12px;color:var(--soft);font-size:14px;margin:0}
+</style>
+<section id="page" aria-label="Page">
+  <div class="bar"><button data-w="390">Phone</button><button data-w="768">Tablet</button><button data-w="1200">Desktop</button><select id="sheet" aria-label="Page in this file" hidden></select><label for="width"><span hidden>Page width</span><span class="rule"><span id="zones" aria-hidden="true"></span><input type="range" id="width" min="320" max="1400" step="10" value="900" aria-label="Page width in points" aria-describedby="fits"></span><output id="wide" for="width">900 points</output></label></div>
+  <p class="fits" id="fits" role="status">Checking every width…</p>
+  <div class="stage"><div class="shot" id="shot"><img id="img" alt=""><div class="mark" id="mark" hidden></div></div></div>
+  <div class="tabs" role="tablist"><button role="tab" id="t-why" aria-selected="true" aria-controls="look">Why it looks this way</button><button role="tab" id="t-say" aria-selected="false" aria-controls="look">What a screen reader meets</button></div>
+  <div class="look" id="look" role="tabpanel" tabindex="0"></div>
+  <p class="foot" id="foot">Starting the engine…</p>
+</section>
+</main>
+
+<script type="module">
+import { load } from './usml.js';
+import { wasm, files } from './engine.js';
+const $ = (id) => document.getElementById(id), esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const src = $('src'), names = Object.keys(files), s = { file: names[0], text: { ...files }, width: 900, dark: false, accent: 'file', sheet: 0, pick: 0, tab: 'why' };
+let usml, r = null, timer = 0;
+
+// ---- code ----
+const parts = /(\/\/.*)|("(?:\\.|[^"\\])*"?)|(#[0-9a-fA-F]{3,8}\b)|(-?\d+(?:\.\d+)?[%u]?)|([A-Za-z_][\w-]*)(?=(\s*:)?)/g;
+const heads = /^(usml|theme|style|component|data|page|when|else|and|not|slot|each|in)$/;
+function color(line) {
+  let out = '', at = 0, m, first = true; parts.lastIndex = 0;
+  while ((m = parts.exec(line))) {
+    out += esc(line.slice(at, m.index)); at = parts.lastIndex; const t = esc(m[0]);
+    if (m[1]) out += `<i class="c">${t}</i>`; else if (m[2]) out += `<i class="s" style="font-style:normal">${t}</i>`; else if (m[3] || m[4]) out += `<i class="n" style="font-style:normal">${t}</i>`;
+    else out += m[6] ? `<i class="p" style="font-style:normal">${t}</i>` : heads.test(m[5]) || /^[A-Z]/.test(m[5]) || (first && !/:/.test(line.slice(0, m.index))) ? `<i class="k" style="font-style:normal">${t}</i>` : t;
+    first = false;
+  }
+  return out + esc(line.slice(at));
+}
+function paint() {
+  const issues = r?.issues ?? [], on = r?.spots.find((x) => x.id === s.pick)?.line;
+  $('paint').innerHTML = src.value.split('\n').map((l, i) => {
+    const e = issues.find((x) => x.line === i + 1); let h;
+    if (e && e.len) { const c = [...l], a = c.slice(0, e.col - 1).join(''), b = c.slice(e.col - 1, e.col - 1 + e.len).join(''); h = `${color(a)}<u class="${e.level === 'error' ? 'e' : 'w'}">${color(b)}</u>${color(c.slice(e.col - 1 + e.len).join(''))}`; } else h = color(l);
+    return `<span class="row${on === i + 1 ? ' on' : ''}"><span class="ln">${i + 1}</span>${h || ' '}</span>`;
+  }).join('');
+}
+function goto(line, focus = true) {
+  const l = src.value.split('\n'), a = l.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+  if (focus) { src.focus({ preventScroll: true }); src.setSelectionRange(a, a + (l[line - 1] ?? '').length); }
+  const box = src.parentElement, h = parseFloat(getComputedStyle(src).lineHeight); box.scrollTo({ top: Math.max(0, (line - 6) * h), behavior: 'smooth' });
+}
+// A message that names the right word can also put it there.
+const better = (i) => /(?:did you mean|it is called) `([\w-]+)`/.exec(i.help)?.[1];
+function fix(i) {
+  const l = src.value.split('\n'), a = l.slice(0, i.line - 1).join('\n').length + (i.line > 1 ? 1 : 0), row = l[i.line - 1], word = /`([^`]+)`/.exec(i.text)?.[1] ?? '';
+  let at = [...row].slice(0, i.col - 1).join('').length; const near = row.indexOf(word, at); if (near >= 0) at = near;
+  src.focus(); src.setSelectionRange(a + at, a + at + word.length);
+  if (!document.execCommand('insertText', false, better(i))) { src.setRangeText(better(i)); changed(); }
+}
+function notes() {
+  const n = r.issues, e = n.filter((i) => i.level === 'error').length;
+  $('notes').innerHTML = n.length ? n.map((i, k) => `<div class="note"><button data-k="${k}"><b class="${i.level === 'error' ? 'e' : 'w'}">Line ${i.line}</b> ${esc(i.text)}${i.help ? `<small>${esc(i.help)}</small>` : ''}</button>${better(i) ? `<button class="fix" data-fix="${k}">Fix</button>` : ''}</div>`).join('') : '<p>No problems at this width, in this theme.</p>';
+}
+$('notes').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; b.dataset.fix ? fix(r.issues[b.dataset.fix]) : goto(r.issues[b.dataset.k].line); };
+
+// ---- page ----
+function draw(sharp) {
+  if (!usml) return; const t = performance.now(); let next;
+  try { next = usml.draw(src.value, { width: s.width, height: 700, scale: sharp ? 2 : 1, theme: s.dark ? 'dark' : 'light', accent: s.accent, page: s.sheet }); } catch (e) { $('foot').textContent = e.message; return; }
+  const ms = performance.now() - t; next.spots.forEach((x, i) => (x.id = i)); const old = r?.spots[s.pick]; r = next;
+  if (!old || r.spots[s.pick]?.line !== old.line) { const k = r.spots.findIndex((x) => old && x.line === old.line && x.kind === old.kind); s.pick = k < 0 ? Math.min(s.pick, r.spots.length - 1) : k; }
+  if (r.png) $('img').src = 'data:image/png;base64,' + r.png; $('shot').classList.toggle('old', !r.png); $('shot').style.width = r.w + 'px';
+  $('img').alt = 'The page drawn by the USML engine. The second tab below describes it in words.';
+  $('foot').textContent = r.png ? `${r.spots.length} elements, ${r.shapes} shapes, drawn in ${ms.toFixed(0)} ms. Every pixel comes from USML's own engine, written in Codi; the browser only shows the finished picture. Examples use made-up data.` : 'Nothing to draw yet. The messages beside the code say what is missing.';
+  const many = r.pages ?? []; if (s.sheet && s.sheet >= many.length) { s.sheet = 0; draw(sharp); return; } $('sheet').hidden = many.length < 2; $('sheet').innerHTML = many.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join(''); $('sheet').value = s.sheet;
+  notes(); paint(); look();
+}
+function soon(wait = 90, resize = false) { clearTimeout(timer); timer = setTimeout(() => { draw(false); timer = setTimeout(() => { draw(true); if (!resize) every(); }, 350); }, wait); }
+// Every Width: looks for trouble at all widths, not only the one on screen.
+let zones = [];
+function every() {
+  const el = $('fits');
+  if (r?.issues.some((i) => i.level === 'error')) { zones = []; $('zones').innerHTML = ''; el.textContent = 'Fix the errors to check every width.'; return; }
+  try { zones = usml.widths(src.value, { height: 700, theme: s.dark ? 'dark' : 'light', accent: s.accent, page: s.sheet }); } catch (e) { zones = []; el.textContent = e.message; return; }
+  const at = (w) => ((w - 320) / 1080) * 100;
+  $('zones').innerHTML = zones.map((z) => `<i style="left:${at(z.from)}%;width:${at(z.to) - at(z.from)}%"></i>`).join('');
+  el.innerHTML = zones.length ? `${zones.length === 1 ? 'Something does' : zones.length + ' things do'} not fit: ` + zones.slice(0, 4).map((z, k) => `<button data-z="${k}">line ${z.issue.line}, ${z.from === z.to ? 'at ' + z.from : `${z.from} to ${z.to}`} points</button>`).join('') + (zones.length > 4 ? `and ${zones.length - 4} more` : '') : 'Everything fits at every width from 320 to 1400 points.';
+}
+$('fits').onclick = (e) => { const z = zones[e.target.closest('[data-z]')?.dataset.z]; if (z) { s.width = z.to; sync(); draw(true); goto(z.issue.line, false); } };
+function mark() {
+  const p = r?.spots[s.pick], m = $('mark'); m.hidden = !p || p.kind === 'page'; if (!p) return;
+  Object.assign(m.style, { left: (p.x / r.w) * 100 + '%', top: (p.y / r.h) * 100 + '%', width: (p.w / r.w) * 100 + '%', height: (Math.max(p.h, 2) / r.h) * 100 + '%' });
+}
+function look() {
+  mark(); const p = r?.spots[s.pick], el = $('look');
+  if (s.tab === 'say') { el.innerHTML = '<pre class="tree"></pre>'; el.firstChild.textContent = r?.outline || 'Nothing yet.'; return; }
+  if (!p) { el.innerHTML = '<p>Click anything on the page.</p>'; return; }
+  const last = {}; p.props.forEach((x, i) => (last[x.name] = i));
+  el.innerHTML = `<h2>${esc(p.kind)}${p.name ? ` “${esc(p.name)}”` : ''}</h2><p>${p.w} by ${p.h} points, from ${p.offered} offered by its parent. ${p.props.length ? 'The last value wins; there is no other rule.' : 'Nothing is set, so everything is the GC UI default.'}</p><ul>${p.props.map((x, i) => `<li class="${last[x.name] === i ? '' : 'off'}"><button data-line="${x.line}"><code>${esc(x.name)}: ${esc(x.value)}</code><span>${esc(x.from === 'here' ? 'written here' : x.from.replace(/^here, /, ''))}, line ${x.line}${last[x.name] === i ? '' : ', replaced'}</span></button></li>`).join('')}</ul>`;
+}
+$('look').onclick = (e) => { const b = e.target.closest('[data-line]'); if (b) goto(+b.dataset.line); };
+$('shot').onclick = (e) => {
+  if (!r) return; const b = $('img').getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * r.w, y = ((e.clientY - b.top) / b.height) * r.h;
+  let k = 0; r.spots.forEach((p, i) => { if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h && p.kind !== 'space') k = i; });
+  s.pick = k; s.tab = 'why'; tabs(); look(); paint(); goto(r.spots[k].line, false);
+};
+function tabs() { for (const t of ['why', 'say']) $('t-' + t).setAttribute('aria-selected', s.tab === t); }
+$('t-why').onclick = () => { s.tab = 'why'; tabs(); look(); }; $('t-say').onclick = () => { s.tab = 'say'; tabs(); look(); };
+
+// ---- controls ----
+function sync() {
+  $('width').value = s.width; $('wide').value = s.width + ' points'; $('theme').setAttribute('aria-pressed', s.dark); $('accent').value = s.accent;
+  for (const b of document.querySelectorAll('[data-w]')) b.setAttribute('aria-pressed', +b.dataset.w === s.width);
+  $('files').innerHTML = names.map((n) => `<button data-f="${n}" aria-pressed="${n === s.file}">${n}</button>`).join('') + (s.text[s.file] !== files[s.file] ? '<button id="reset">Undo my changes</button>' : '');
+}
+function changed() { s.text[s.file] = src.value; paint(); soon(); if (!!$('reset') !== (src.value !== files[s.file])) sync(); }
+function open(n) { s.file = n; s.sheet = 0; src.value = s.text[n]; s.pick = 0; r = null; src.parentElement.scrollTo(0, 0); sync(); draw(true); every(); s.pick = Math.min(r?.spots.findIndex((x) => x.kind === 'heading') ?? 0, 99); look(); paint(); }
+$('files').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'reset') s.text[s.file] = files[s.file]; open(b.dataset.f ?? s.file); };
+src.oninput = changed;
+let out = false; src.onkeydown = (e) => { if (e.key === 'Escape') { out = true; return; } if (e.key === 'Tab' && !out && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); } else if (e.key === 'Enter') { const l = src.value.slice(0, src.selectionStart).split('\n').pop(), pad = /^ */.exec(l)[0] + (/\{\s*$/.test(l) ? '  ' : ''); e.preventDefault(); document.execCommand('insertText', false, '\n' + pad); } if (e.key !== 'Tab') out = false; };
+$('width').oninput = (e) => { s.width = +e.target.value; sync(); soon(0, true); };
+document.querySelector('.bar').onclick = (e) => { const w = e.target.closest('[data-w]')?.dataset.w; if (w) { s.width = +w; sync(); draw(true); } };
+$('sheet').onchange = (e) => { s.sheet = +e.target.value; s.pick = 0; draw(true); every(); };
+$('tidy').onclick = () => {
+  let t; try { t = usml.format(src.value); } catch (e) { $('foot').textContent = e.message.replace(/^codi: error: /, ''); return; }
+  if (t === src.value) { $('foot').textContent = 'This file is already tidy.'; return; }
+  src.focus(); src.select(); if (!document.execCommand('insertText', false, t)) { src.value = t; } src.setSelectionRange(0, 0); src.parentElement.scrollTo(0, 0); changed();
+};
+$('theme').onclick = () => { s.dark = !s.dark; sync(); draw(true); }; $('accent').onchange = (e) => { s.accent = e.target.value; draw(true); };
+
+// ---- start ----
+function start(d) {
+  if (d?.text) Object.assign(s, d, { text: { ...files, ...d.text } });
+  else if (innerWidth < 600) s.width = 390;
+  tabs(); open(s.file);
+}
+sync(); src.value = s.text[s.file]; paint();
+usml = await load(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ file: s.file, text: s.text, width: s.width, dark: s.dark, accent: s.accent, sheet: s.sheet, tab: s.tab }));
+hot?.ready ? hot.ready(start) : start(hot?.data);
+</script>
+</body></html>

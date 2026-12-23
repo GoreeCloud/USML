@@ -1,0 +1,213 @@
+usml 0.3
+
+// GoreeCloud Overview, as it looks in GoreeCloud/overview at 27754d0 with `serve --sample`. All data is invented.
+
+theme {
+  accent: lagoon
+  logo: #00697a | #00697a
+}
+
+data attention(icon: word, state: text, tone: color, name: text, detail: text) {
+  alert "Incomplete"         warning  "Sample services" "One sample host did not answer."
+  alert "Attention"          warning  "sample-photos"   "Restarted 4 times today · Sample services"
+  help  "Unknown"            text     "sample-notes"    "No health check is set up · Sample services"
+  alert "Last update failed" warning  "Sample network"  "The source did not respond as expected."
+  error "Access refused"     negative "Sample DNS"      "Access was refused, so nothing from this source is kept."
+  error "Unavailable"        negative "Sample hosting"  "The source did not respond as expected."
+}
+
+data changes(when: text, name: text, detail: text) {
+  "just now" "sample-beacon"                                   "Open issues and pull requests: 3 → 5 · Sample code host"
+  "just now" "sample-drift-with-a-much-longer-repository-name" "Open issues and pull requests: 9 → 11 · Sample code host"
+}
+
+data sources(icon: word, state: text, tone: color, name: text, scope: text, read: text) {
+  check "Up to date"         positive "Sample code host" "Invented repositories." "Last read just now"
+  alert "Incomplete"         warning  "Sample services"  "Invented services."     "Last read just now"
+  alert "Last update failed" warning  "Sample network"   "Invented devices."      "Last read just now"
+  error "Access refused"     negative "Sample DNS"       "Always refuses access." "Nothing kept"
+  error "Unavailable"        negative "Sample hosting"   "Never responds."        "Nothing read yet"
+}
+
+data repositories(name: text, pushed: text, open: number, archived: text) {
+  "sample-atlas"                                    "1 hour ago"   0  "No"
+  "sample-beacon"                                   "10 hours ago" 5  "No"
+  "sample-cedar"                                    "2 days ago"   6  "Yes"
+  "sample-drift-with-a-much-longer-repository-name" "3 days ago"   11 "No"
+}
+
+style quiet { size: support; color: text-soft }
+style part { gap: 3u }
+
+// A short label on the left and what it is about on the right. On a narrow screen the label goes on top.
+component Entry(name: text) {
+  divider
+  item {
+    pad: 3u 0
+    gap: 4u
+    align: top
+    when page-width < medium { flow: column; gap: 0 }
+    slot
+  }
+}
+
+component State(icon: word, state: text, tone: color) {
+  text "{state}" {
+    icon: {icon}
+    size: support
+    weight: semibold
+    color: {tone}
+    width: 136
+    when page-width < medium { width: fill }
+  }
+}
+
+page "GoreeCloud Overview" {
+  lang: "en"
+
+  column {
+    max-width: 1320
+    place: center
+    pad: 5u 10u 16u 10u
+    when page-width < 1000 { pad: 5u 4u 16u 4u }
+
+    header {
+      gap: 2u
+      row {
+        gap: 3u
+        row {
+          width: 32
+          height: 32
+          fill: logo
+          radius: 8
+          align: center
+          icon "" { name: eye; size: 22 }
+        }
+        heading "Overview" { level: 1; size: section; width: fill }
+        when page-width >= medium { text quiet "Checked just now" }
+        when dark {
+          button "Light theme" { action: switch-theme; fill: surface; stroke: 1 outline; radius: sm; weight: regular; pad: 0 4u }
+        } else {
+          button "Dark theme" { action: switch-theme; fill: surface; stroke: 1 outline; radius: sm; weight: regular; pad: 0 4u }
+        }
+      }
+      when page-width < medium { text quiet "Checked just now" }
+    }
+
+    main {
+      pad: 6u 0 0 0
+      gap: 4u
+
+      section {
+        fill: accent-soft
+        radius: sm
+        pad: 3u 4u
+        text {
+          strong "Sample data."
+          " Everything on this page is invented."
+        }
+      }
+
+      column {
+        gap: 10u
+
+        section part {
+          label: "Needs attention"
+          heading "Needs attention" { size: heading }
+          list {
+            each a in attention {
+              Entry(name: {a.name}) {
+                State(icon: {a.icon}, state: {a.state}, tone: {a.tone})
+                column {
+                  width: fill
+                  text "{a.name}" { weight: semibold }
+                  text quiet "{a.detail}"
+                }
+              }
+            } else {
+              text "No source reported a problem. Sources that don't report health aren't assessed."
+            }
+            divider
+          }
+        }
+
+        section part {
+          label: "Recent changes"
+          heading "Recent changes" { size: heading }
+          text quiet "Changes are forgotten when Overview stops, unless you start it with a data folder."
+          list {
+            each c in changes {
+              Entry(name: {c.name}) {
+                text quiet "{c.when}" { width: 136 }
+                column {
+                  width: fill
+                  text "{c.name}" { weight: semibold }
+                  text quiet "{c.detail}"
+                }
+              }
+            }
+            divider
+          }
+        }
+
+        section part {
+          label: "Sources"
+          heading "Sources" { size: heading }
+          list {
+            each s in sources {
+              Entry(name: {s.name}) {
+                State(icon: {s.icon}, state: {s.state}, tone: {s.tone})
+                column {
+                  width: fill
+                  text "{s.name}" { weight: semibold }
+                  text quiet "{s.scope}"
+                  text quiet "{s.read}"
+                }
+              }
+            }
+            divider
+          }
+        }
+
+        section part {
+          label: "Inventory"
+          heading "Inventory" { size: heading }
+          row {
+            gap: 4u
+            when page-width < compact { flow: column }
+            select "Show" {
+              options: "Repositories from Sample code host" "Services from Sample services" "Devices from Sample network" "Devices from Sample DNS" "Devices from Sample hosting"
+              value: "Repositories from Sample code host"
+              action: choose-kind
+              max-width: 328
+              when page-width < compact { max-width: 2000 }
+            }
+            field "Search by name" {
+              action: search
+              max-width: 352
+              when page-width < compact { max-width: 2000 }
+            }
+          }
+          text quiet "4 in total" { announce: yes }
+          table "Repositories from Sample code host" {
+            head {
+              cell "Name" { sort: up; action: sort-name }
+              cell "Last push" { sort: yes; action: sort-pushed }
+              cell "Open issues and pull requests" { sort: yes; action: sort-open }
+              cell "Archived" { sort: yes; action: sort-archived }
+            }
+            each r in repositories {
+              line {
+                cell "{r.name}" { names-row: yes }
+                cell "{r.pushed}"
+                cell "{r.open}"
+                cell "{r.archived}"
+              }
+            }
+          }
+          divider
+        }
+      }
+    }
+  }
+}

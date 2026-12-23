@@ -1,0 +1,285 @@
+// Puts components and styles in place, and settles `when` once the room is known. What is left is a plain tree.
+use catalog
+use syntax
+
+struct Builder { file: syntax.File, issues: List[syntax.Issue], depth: Int, ids: Int }
+// Components can multiply without end, so a page has a limit.
+const MOST = 20000
+
+pub struct Built { pub page: syntax.Node, pub issues: List[syntax.Issue] }
+// An element with its conditions settled.
+pub struct El { pub kind: Text, pub text: Text, pub props: List[syntax.Prop], pub kids: List[syntax.Node], pub at: syntax.At, pub id: Int }
+pub struct Room { pub width: Float, pub page: Float, pub dark: Bool }
+
+fn bad(var b: Builder, code: Text, at: syntax.At, what: Text, help: Text) { syntax.note(var b.issues, "error", code, at, what, help) }
+fn guess(word: Text, names: List[Text]) -> Text {
+    let n = syntax.nearest(word, names)
+    return if n == "" { "" } else { "did you mean `{n}`?" }
+}
+
+pub fn page(file: syntax.File, index: Int) -> Built {
+    var b = Builder { file: file, issues: [], depth: 0, ids: 0 }
+    let none: Map[Text, syntax.Val] = Map.new()
+    let no_slot: List[syntax.Item] = []
+    let root = element(var b, file.pages[index], none, no_slot)
+    return Built { page: root, issues: b.issues }
+}
+fn fill_text(var b: Builder, parts: List[syntax.Part], args: Map[Text, syntax.Val], at: syntax.At) -> List[syntax.Part] {
+    var out = ""
+    for p in parts {
+        match p {
+            Lit(t) => out += t
+            Ref(n) => {
+                match args.get(n) {
+                    Some(v) => { match v { Str(s) => out += syntax.plain(s), Num(x) => out += syntax.number(x), Word(w) => out += w, _ => out += syntax.show(v) } }
+                    None => bad(var b, "name", at, "there is no parameter named `{n}` here", guess(n, args.keys()))
+                }
+            }
+        }
+    }
+    return [syntax.Part.Lit(out)]
+}
+fn fill_value(var b: Builder, v: syntax.Val, args: Map[Text, syntax.Val], at: syntax.At) -> syntax.Val {
+    match v {
+        Ref(n) => {
+            match args.get(n) {
+                Some(x) => return x
+                None => { bad(var b, "name", at, "there is no parameter named `{n}` here", guess(n, args.keys())); return syntax.Val.Word("none") }
+            }
+        }
+        Str(s) => return syntax.Val.Str(fill_text(var b, s, args, at))
+        _ => return v
+    }
+}
+// One element, or the root of the component it names.
+fn element(var b: Builder, n: syntax.Node, args: Map[Text, syntax.Val], slot: List[syntax.Item]) -> syntax.Node {
+    var out = n
+    b.ids += 1
+    out.id = b.ids
+    if b.ids > MOST { if b.ids == MOST + 1 { bad(var b, "size", n.at, "this page grows to more than {MOST} elements", "components that use each other multiply quickly") }; out.body = []; out.styles = []; return out }
+    out.styles = []
+    if n.has_text { out.text = fill_text(var b, n.text, args, n.at) }
+    if not catalog.is_element(n.kind) {
+        bad(var b, "element", n.at, "there is no element named `{n.kind}`", guess(n.kind, catalog.elements()))
+        out.kind = "column"
+        // Its properties belong to the element that was meant, so they are not judged.
+        out.body = n.body.filter(fn(i) { match i { Set(p) => return false, _ => return true } })
+    } else if n.has_text and catalog.is_container(n.kind) and not ["page", "table", "cell"].contains(n.kind) { bad(var b, "element", n.at, "`{n.kind}` holds other elements, so its text would not show", "put the text in an element: text \"...\"") }
+    if b.file.version < 0.3 {
+        if catalog.is_new(n.kind) { newer(var b, n.at, n.kind) }
+        for i in n.body { match i { Set(p) => { if catalog.is_new(p.name) { newer(var b, p.at, p.name) } }, _ => {} } }
+    }
+    var body: List[syntax.Item] = []
+    if n.kind == "cell" and n.has_text {
+        b.ids += 1
+        var own: List[syntax.Item] = []
+        for i in n.body {
+            match i {
+                Set(p) => {
+                    if p.name == "names-row" { own.push(syntax.Item.Set(syntax.Prop { name: "weight", vals: [syntax.Val.Word("semibold")], at: p.at, from: "names-row" })) }
+                    if p.name == "sort" and p.vals.len > 0 { let way = syntax.show(p.vals[0]); if way == "up" { out.text = [syntax.Part.Lit(syntax.plain(out.text) + " ↑")] } else if way == "down" { out.text = [syntax.Part.Lit(syntax.plain(out.text) + " ↓")] } }
+                }
+                _ => {}
+            }
+        }
+        body.push(syntax.Item.Child(syntax.Node { kind: "text", styles: [], text: out.text, has_text: true, args: [], body: own, at: n.at, id: b.ids }))
+        out.text = []
+    }
+    for s in n.styles {
+        match b.file.styles.find(fn(x) = x.name == s.name) {
+            Some(style) => { for i in items(var b, renamed(style.body, "style {s.name}"), args, slot) { body.push(i) } }
+            None => bad(var b, "style", s.at, "there is no style named `{s.name}`", guess(s.name, b.file.styles.map(fn(x) = x.name)))
+        }
+    }
+    for i in items(var b, out.body, args, slot) { body.push(i) }
+    body = place(var b, out.kind, body)
+    if out.kind == "head" { body = as_head(body, false) }
+    out.body = body
+    return out
+}
+fn newer(var b: Builder, at: syntax.At, name: Text) { bad(var b, "version", at, "`{name}` came with USML 0.3, but this file says it is older", "change the first line to `usml 0.3`") }
+fn renamed(body: List[syntax.Item], from: Text) -> List[syntax.Item] = body.map(fn(i) {
+    match i {
+        Set(p) => { var q = p; q.from = from; return syntax.Item.Set(q) }
+        When(t, yes, no) => return syntax.Item.When(t, renamed(yes, from), renamed(no, from))
+        _ => return i
+    }
+})
+fn items(var b: Builder, body: List[syntax.Item], args: Map[Text, syntax.Val], slot: List[syntax.Item]) -> List[syntax.Item] {
+    var out: List[syntax.Item] = []
+    for i in body {
+        match i {
+            Set(p) => {
+                var q = p
+                q.vals = []
+                for v in p.vals { q.vals.push(fill_value(var b, v, args, p.at)) }
+                out.push(syntax.Item.Set(q))
+            }
+            Slot(at) => { for s in slot { out.push(s) } }
+            Each(l) => { for x in repeat(var b, l, args, slot) { out.push(x) } }
+            When(tests, yes, no) => {
+                // Conditions on parameters are known now. Conditions on room and theme wait for the layout.
+                var later: List[syntax.Test] = []
+                var holds = true
+                for t in tests {
+                    match args.get(t.left) {
+                        Some(v) => { if compare(v, t.op, fill_value(var b, t.right, args, t.at)) == t.negate { holds = false } }
+                        None => {
+                            if not ["width", "page-width", "dark", "light"].contains(t.left) {
+                                bad(var b, "condition", t.at, "`{t.left}` is not something a condition can ask about", "use width, page-width, dark, light or a parameter")
+                                holds = false
+                            }
+                            later.push(t)
+                        }
+                    }
+                }
+                if holds and later.len > 0 { out.push(syntax.Item.When(later, items(var b, yes, args, slot), items(var b, no, args, slot))) } else { for x in items(var b, if holds { yes } else { no }, args, slot) { out.push(x) } }
+            }
+            Child(n) => {
+                let c = b.file.components.find(fn(x) = x.name == n.kind)
+                match c {
+                    Some(comp) => { for x in call(var b, n, comp, args, slot) { out.push(x) } }
+                    None => {
+                        if n.kind.len > 0 and n.kind.byte(0) < 97 { bad(var b, "component", n.at, "there is no component named `{n.kind}`", guess(n.kind, b.file.components.map(fn(x) = x.name))) } else { out.push(syntax.Item.Child(element(var b, n, args, slot))) }
+                    }
+                }
+            }
+        }
+    }
+    return out
+}
+// One copy of the body for each row, with the row's values under `name.column`.
+fn repeat(var b: Builder, l: syntax.Loop, args: Map[Text, syntax.Val], slot: List[syntax.Item]) -> List[syntax.Item] {
+    var out: List[syntax.Item] = []
+    match b.file.data.find(fn(d) = d.name == l.data) {
+        None => bad(var b, "data", l.at, "there is no data named `{l.data}`", guess(l.data, b.file.data.map(fn(d) = d.name)))
+        Some(d) => {
+            var fits: List[Map[Text, syntax.Val]] = []
+            for row in d.rows {
+                var own = args
+                for i in 0..d.columns.len { own.set("{l.name}.{d.columns[i].name}", row[i]) }
+                var holds = true
+                for t in l.tests {
+                    match own.get(t.left) {
+                        Some(v) => { if compare(v, t.op, fill_value(var b, t.right, own, t.at)) == t.negate { holds = false } }
+                        None => { bad(var b, "condition", t.at, "`{t.left}` is not a column of `{l.data}`", guess(t.left, d.columns.map(fn(c) = "{l.name}.{c.name}"))); holds = false }
+                    }
+                }
+                if holds { fits.push(own) }
+            }
+            if fits.len == 0 { return items(var b, l.empty, args, slot) }
+            for i in 0..fits.len {
+                if b.ids > MOST { break }
+                var own = fits[i]
+                own.set("{l.name}.number", syntax.Val.Num(to_float(i + 1)))
+                own.set("{l.name}.first", syntax.Val.Word(if i == 0 { "yes" } else { "no" }))
+                own.set("{l.name}.last", syntax.Val.Word(if i == fits.len - 1 { "yes" } else { "no" }))
+                for x in items(var b, l.body, own, slot) { out.push(x) }
+            }
+        }
+    }
+    return out
+}
+// Which elements can stand inside which. What is out of place is reported once and then left out, so that it does not
+// cause other complaints.
+fn place(var b: Builder, parent: Text, body: List[syntax.Item]) -> List[syntax.Item] {
+    var out: List[syntax.Item] = []
+    for i in body {
+        match i {
+            When(t, yes, no) => out.push(syntax.Item.When(t, place(var b, parent, yes), place(var b, parent, no)))
+            Child(n) => {
+                let why = misplaced(parent, n.kind)
+                if n.kind == "item" and not ["list", "nav", "form"].contains(parent) { syntax.note(var b.issues, "warning", "outline", n.at, "this item is not in a list", "put it straight inside `list`, so screen readers can say how many there are") }
+                if why.len == 0 { out.push(i) } else { bad(var b, "place", n.at, why[0], why[1]) }
+            }
+            _ => out.push(i)
+        }
+    }
+    return out
+}
+fn misplaced(parent: Text, k: Text) -> List[Text] {
+    if parent == "text" { return if ["words", "strong", "link"].contains(k) { [] } else { ["`{k}` can't stand inside `text`", "text holds plain text, `strong` and `link`"] } }
+    if k == "words" { return ["this text is not in an element", "write text \"...\", or put it inside `text \{ ... \}`"] }
+    if k == "strong" { return ["`strong` only works inside `text`", "for a whole line, use text \"...\" \{ weight: semibold \}"] }
+    if parent == "table" { return if k == "head" or k == "line" { [] } else { ["a table holds `head` and `line`, not `{k}`", ""] } }
+    if k == "head" or k == "line" { return ["`{k}` only works inside `table`", ""] }
+    if parent == "head" or parent == "line" { return if k == "cell" { [] } else { ["`{parent}` holds cells, not `{k}`", "put it in one: cell \{ {k} ... \}"] } }
+    if k == "destination" and parent != "nav" { return ["`destination` only works inside `nav`", "for other links, use `link`"] }
+    if k == "cell" { return ["`cell` only works inside `head` or `line`", ""] }
+    return if catalog.is_container(parent) { [] } else { ["`{parent}` can't hold other elements", ""] }
+}
+// Headings of columns are small and quiet, unless they say otherwise.
+fn as_head(body: List[syntax.Item], inside: Bool) -> List[syntax.Item] = body.map(fn(i) {
+    match i {
+        Child(n) => {
+            var m = n
+            if n.kind == "text" and inside {
+                m.body = [syntax.Item.Set(syntax.Prop { name: "size", vals: [syntax.Val.Word("label")], at: n.at, from: "table head" }), syntax.Item.Set(syntax.Prop { name: "color", vals: [syntax.Val.Word("text-soft")], at: n.at, from: "table head" })]
+                for x in n.body { m.body.push(x) }
+            } else if n.kind == "cell" { m.body = as_head(n.body, true) }
+            return syntax.Item.Child(m)
+        }
+        _ => return i
+    }
+})
+fn call(var b: Builder, n: syntax.Node, c: syntax.Component, outer: Map[Text, syntax.Val], slot: List[syntax.Item]) -> List[syntax.Item] {
+    if b.ids > MOST { return [] }
+    if b.depth > 40 { bad(var b, "component", n.at, "`{c.name}` ends up inside itself", "a component can't contain itself, even through another one"); return [] }
+    var args: Map[Text, syntax.Val] = Map.new()
+    for p in c.params {
+        match n.args.find(fn(a) = a.name == p.name) {
+            Some(a) => {
+                let v = fill_value(var b, a.val, outer, a.at)
+                if not syntax.suits(v, p.kind) { bad(var b, "component", a.at, "`{p.name}` takes a {p.kind}, but this is a {syntax.kind_of(v)}", if p.kind == "text" { "put it in double quotes" } else { "" }) }
+                args.set(p.name, v)
+            }
+            None => {
+                if p.required { bad(var b, "component", n.at, "`{c.name}` needs `{p.name}`", "add it: {c.name}({p.name}: ...)") }
+                args.set(p.name, p.value)
+            }
+        }
+    }
+    for a in n.args { if not args.has(a.name) { bad(var b, "component", a.at, "`{c.name}` has no parameter named `{a.name}`", guess(a.name, args.keys())) } }
+    b.depth += 1
+    let given = items(var b, n.body, outer, slot)
+    let out = items(var b, c.root, args, given)
+    b.depth -= 1
+    return out
+}
+fn compare(a: syntax.Val, op: Text, c: syntax.Val) -> Bool {
+    if op == "" { return match a { Word(w) => w == "yes", Str(s) => syntax.plain(s) != "", _ => true } }
+    let same = syntax.show(a) == syntax.show(c)
+    if op == "==" { return same }
+    if op == "!=" { return not same }
+    let x = match a { Num(n) => n, _ => 0.0 }
+    let y = match c { Num(n) => n, _ => 0.0 }
+    return match op { "<" => x < y, "<=" => x <= y, ">" => x > y, _ => x >= y }
+}
+// Settles `when` for the room an element is offered.
+pub fn settle(n: syntax.Node, room: Room, points: fn(syntax.Val) -> Float) -> El {
+    var e = El { kind: n.kind, text: syntax.plain(n.text), props: [], kids: [], at: n.at, id: n.id }
+    take(var e, n.body, room, points, "")
+    return e
+}
+fn take(var e: El, body: List[syntax.Item], room: Room, points: fn(syntax.Val) -> Float, why: Text) {
+    for i in body {
+        match i {
+            Set(p) => { var q = p; if why != "" { q.from = "{p.from}, when {why}" }; e.props.push(q) }
+            Child(n) => e.kids.push(n)
+            When(tests, yes, no) => {
+                var holds = true
+                for t in tests {
+                    let v = match t.left {
+                        "dark" => room.dark
+                        "light" => not room.dark
+                        _ => compare(syntax.Val.Num(if t.left == "width" { room.width } else { room.page }), t.op, syntax.Val.Num(points(t.right)))
+                    }
+                    if v == t.negate { holds = false }
+                }
+                let words = tests.map(fn(t) = (if t.negate { "not " } else { "" }) + (if t.op == "" { t.left } else { "{t.left} {t.op} {syntax.show(t.right)}" })).join(" and ")
+                take(var e, if holds { yes } else { no }, room, points, if holds { words } else { "not ({words})" })
+            }
+            _ => {}
+        }
+    }
+}

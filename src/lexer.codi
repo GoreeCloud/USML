@@ -1,0 +1,160 @@
+// Turns USML source into words, numbers, texts and signs.
+use std.json
+use syntax
+
+pub enum Tok { Word(Text), Number(Float), Unit(Float), Percent(Float), Hex(Int), Text(List[syntax.Part]), Sign(Text), Line, End }
+pub struct Token { pub tok: Tok, pub at: syntax.At }
+
+struct Lexer { src: Text, at: Int, line: Int, start: Int, out: List[Token], issues: List[syntax.Issue] }
+
+pub struct Lexed { pub tokens: List[Token], pub issues: List[syntax.Issue] }
+
+fn letter(c: Int) -> Bool = (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c == 95
+fn digit(c: Int) -> Bool = c >= 48 and c <= 57
+fn peek(l: Lexer, ahead: Int) -> Int = if l.at + ahead < l.src.len { l.src.byte(l.at + ahead) } else { -1 }
+// Columns count characters, so an editor can put a mark in the right place.
+fn column(l: Lexer, at: Int) -> Int {
+    var n = 1
+    for i in l.start..at { if l.src.byte(i) & 192 != 128 { n += 1 } }
+    return n
+}
+fn place(l: Lexer, from: Int) -> syntax.At = syntax.At { line: l.line, col: column(l, from), len: column(l, l.at) - column(l, from) }
+fn add(var l: Lexer, from: Int, tok: Tok) { l.out.push(Token { tok: tok, at: place(l, from) }) }
+fn bad(var l: Lexer, from: Int, what: Text, help: Text) { syntax.note(var l.issues, "error", "syntax", place(l, from), what, help) }
+
+pub fn read(src: Text) -> Lexed {
+    var l = Lexer { src: src, at: 0, line: 1, start: 0, out: [], issues: [] }
+    while l.at < src.len { step(var l) }
+    add(var l, l.at, Tok.Line)
+    add(var l, l.at, Tok.End)
+    return Lexed { tokens: l.out, issues: l.issues }
+}
+fn step(var l: Lexer) {
+    let c = peek(l, 0)
+    let from = l.at
+    if c == 10 {
+        add(var l, from, Tok.Line)
+        l.at += 1
+        l.line += 1
+        l.start = l.at
+        return
+    }
+    if c <= 32 { l.at += 1; return }
+    if c == 47 and peek(l, 1) == 47 {
+        while l.at < l.src.len and peek(l, 0) != 10 { l.at += 1 }
+        return
+    }
+    if letter(c) {
+        while letter(peek(l, 0)) or digit(peek(l, 0)) or (peek(l, 0) == 45 and letter(peek(l, 1))) { l.at += 1 }
+        add(var l, from, Tok.Word(l.src.slice(from, l.at)))
+        return
+    }
+    if digit(c) or (c == 45 and digit(peek(l, 1))) { number(var l); return }
+    if c == 34 { string(var l); return }
+    if c == 35 { color(var l); return }
+    for s in ["<=", ">=", "==", "!=", "\{", "\}", "(", ")", ":", ";", ",", "<", ">", "=", "|", "."] {
+        if l.at + s.len <= l.src.len and l.src.slice(l.at, l.at + s.len) == s {
+            l.at += s.len
+            add(var l, from, Tok.Sign(s))
+            return
+        }
+    }
+    l.at += 1
+    while peek(l, 0) & 192 == 128 and peek(l, 0) > 0 { l.at += 1 }
+    bad(var l, from, "`{l.src.slice(from, l.at)}` has no meaning here", "text goes inside double quotes")
+}
+fn number(var l: Lexer) {
+    let from = l.at
+    l.at += 1
+    while digit(peek(l, 0)) { l.at += 1 }
+    if peek(l, 0) == 46 and digit(peek(l, 1)) {
+        l.at += 1
+        while digit(peek(l, 0)) { l.at += 1 }
+    }
+    var n = decimal(l.src.slice(from, l.at))
+    if n > 100000.0 or n < -100000.0 { bad(var l, from, "this number is far too large", "the largest is 100000"); n = 0.0 }
+    if peek(l, 0) == 37 { l.at += 1; add(var l, from, Tok.Percent(n)); return }
+    if letter(peek(l, 0)) {
+        let mark = l.at
+        while letter(peek(l, 0)) { l.at += 1 }
+        let unit = l.src.slice(mark, l.at)
+        if unit == "u" { add(var l, from, Tok.Unit(n)); return }
+        let help = if ["px", "pt", "dp", "rem", "em"].contains(unit) { "write the number alone: 16 is 16 points at every screen density" } else { "use 16, 4u (steps of the GC UI scale) or 50%" }
+        bad(var l, from, "`{unit}` is not a unit in USML", help)
+        add(var l, from, Tok.Number(n))
+        return
+    }
+    add(var l, from, Tok.Number(n))
+}
+fn decimal(t: Text) -> Float {
+    // Adding a fraction makes sure that JSON reads it as a decimal.
+    let whole = if t.contains(".") { t } else { t + ".0" }
+    match json.parse(whole) catch json.Json.Null { Decimal(f) => return f, _ => return 0.0 }
+}
+fn string(var l: Lexer) {
+    let from = l.at
+    var parts: List[syntax.Part] = []
+    var text = ""
+    l.at += 1
+    var start = l.at
+    while true {
+        let c = peek(l, 0)
+        if c < 0 or c == 10 { bad(var l, from, "this text never ends", "close it with a double quote on the same line"); break }
+        if c == 34 { break }
+        if c == 92 {
+            text += l.src.slice(start, l.at)
+            let e = peek(l, 1)
+            text += match e { 110 => "\n", 34 => "\"", 92 => "\\", 123 => "\{", 125 => "\}", _ => "" }
+            if not [110, 34, 92, 123, 125].contains(e) { bad(var l, l.at, "unknown escape in this text", "use \\n, \\\", \\\\, \\\{ or \\\}"); }
+            l.at += if e < 0 { 1 } else { 2 }
+            start = l.at
+            continue
+        }
+        if c == 123 {
+            text += l.src.slice(start, l.at)
+            let open = l.at
+            l.at += 1
+            let name = l.at
+            while letter(peek(l, 0)) or digit(peek(l, 0)) or peek(l, 0) == 45 or (peek(l, 0) == 46 and l.at > name) { l.at += 1 }
+            if peek(l, 0) != 125 or name == l.at {
+                bad(var l, open, "expected a name between \{ and \}", "write \\\{ for a plain brace")
+                start = l.at
+                continue
+            }
+            if text != "" { parts.push(syntax.Part.Lit(text)); text = "" }
+            parts.push(syntax.Part.Ref(l.src.slice(name, l.at)))
+            l.at += 1
+            start = l.at
+            continue
+        }
+        l.at += 1
+    }
+    text += l.src.slice(start, l.at)
+    if text != "" { parts.push(syntax.Part.Lit(text)) }
+    if peek(l, 0) == 34 { l.at += 1 }
+    add(var l, from, Tok.Text(parts))
+}
+fn color(var l: Lexer) {
+    let from = l.at
+    l.at += 1
+    var v = 0
+    var n = 0
+    while true {
+        let c = peek(l, 0)
+        let d = if digit(c) { c - 48 } else if c >= 97 and c <= 102 { c - 87 } else if c >= 65 and c <= 70 { c - 55 } else { -1 }
+        if d < 0 { break }
+        if n < 8 { v = v * 16 + d }
+        n += 1
+        l.at += 1
+    }
+    if n == 3 {
+        let r = (v >> 8) & 15
+        let g = (v >> 4) & 15
+        let b = v & 15
+        v = (r * 17 << 16) + (g * 17 << 8) + b * 17
+        n = 6
+    }
+    if n == 6 { v = v * 256 + 255; n = 8 }
+    if n != 8 { bad(var l, from, "a color needs 3, 6 or 8 digits after #", "for example #166b4b"); v = 255 }
+    add(var l, from, Tok.Hex(v))
+}

@@ -1,0 +1,6 @@
+{
+  "devices": [
+    { "icon": "user", "name": "Desk computer", "seen": "Now", "state": "Up to date" },
+    { "icon": "clock", "name": "Watch", "seen": "Yesterday", "state": "Needs an update", "tone": "warning" }
+  ]
+}

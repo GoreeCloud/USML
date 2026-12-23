@@ -1,0 +1,118 @@
+// The parts of a USML file, and the notes the compiler makes about it.
+
+pub struct At { pub line: Int, pub col: Int, pub len: Int }
+
+// A problem in a file. `level` is "error" or "warning"; `code` names the rule in docs/SPECIFICATION.md.
+pub struct Issue { pub level: Text, pub code: Text, pub at: At, pub text: Text, pub help: Text }
+
+pub enum Part { Lit(Text), Ref(Text) }
+pub enum Val {
+    // 12
+    Num(Float)
+    // 3u, in steps of the GC UI spacing scale
+    Unit(Float)
+    // 50%
+    Pct(Float)
+    // surface, center, yes
+    Word(Text)
+    // #166b4b, as 0xRRGGBBAA
+    Hex(Int)
+    // "text with {names}"
+    Str(List[Part])
+    // {name}: a component's parameter. A bare word is never one, so a parameter can't quietly change what a word means.
+    Ref(Text)
+}
+pub struct Prop { pub name: Text, pub vals: List[Val], pub at: At, pub from: Text }
+// `left op right`, or a name on its own with an empty `op`.
+pub struct Test { pub left: Text, pub op: Text, pub right: Val, pub negate: Bool, pub at: At }
+pub struct Arg { pub name: Text, pub val: Val, pub at: At }
+pub struct Node {
+    pub kind: Text, pub styles: List[Arg], pub text: List[Part], pub has_text: Bool, pub args: List[Arg], pub body: List[Item], pub at: At, pub id: Int
+}
+pub enum Item { Set(Prop), Child(Node), When(List[Test], List[Item], List[Item]), Slot(At), Each(Loop) }
+// `each name in data when tests { body } else { empty }`
+pub struct Loop { pub name: Text, pub data: Text, pub tests: List[Test], pub body: List[Item], pub empty: List[Item], pub at: At }
+// Rows of values under typed column names.
+pub struct Data { pub name: Text, pub columns: List[Param], pub rows: List[List[Val]], pub at: At }
+pub struct Style { pub name: Text, pub body: List[Item], pub at: At }
+pub struct Param { pub name: Text, pub kind: Text, pub value: Val, pub required: Bool, pub at: At }
+pub struct Component { pub name: Text, pub params: List[Param], pub root: List[Item], pub at: At }
+pub struct Color { pub name: Text, pub light: Int, pub dark: Int, pub at: At }
+pub struct File {
+    pub version: Float, pub accent: Text, pub accent_at: At, pub colors: List[Color], pub styles: List[Style], pub components: List[Component], pub data: List[Data], pub pages: List[Node]
+}
+
+pub fn none_at() -> At = At { line: 0, col: 0, len: 0 }
+pub fn same_at(a: At, b: At) -> Bool = a.line == b.line and a.col == b.col
+pub fn note(var issues: List[Issue], level: Text, code: Text, at: At, what: Text, help: Text) {
+    // A component used five times should not report the same mistake five times.
+    for i in issues { if same_at(i.at, at) and i.text == what { return } }
+    issues.push(Issue { level: level, code: code, at: at, text: what, help: help })
+}
+pub fn plain(parts: List[Part]) -> Text {
+    var out = ""
+    for p in parts { match p { Lit(t) => out += t, Ref(n) => out += "\{{n}\}" } }
+    return out
+}
+pub fn show(v: Val) -> Text = match v {
+    Num(n) => number(n)
+    Unit(n) => number(n) + "u"
+    Pct(n) => number(n) + "%"
+    Word(w) => w
+    Hex(h) => hex(h)
+    Str(p) => "\"" + plain(p) + "\""
+    Ref(n) => "\{{n}\}"
+}
+pub fn show_all(vals: List[Val]) -> Text = vals.map(show).join(" ")
+pub fn kind_of(v: Val) -> Text = match v { Str(s) => "text", Num(n) => "number", Hex(h) => "color", Word(w) => if w == "yes" or w == "no" { "yesno" } else { "word" }, Ref(n) => "", _ => "length" }
+// Whether a value suits a parameter or a column. A color can also be a name.
+pub fn suits(v: Val, kind: Text) -> Bool { let k = kind_of(v); return k == "" or k == kind or (kind == "color" and k == "word") }
+// A number without a needless ".0", and with at most two decimals.
+pub fn number(n: Float) -> Text {
+    let cents = round(n * 100.0)
+    let whole = cents / 100
+    let rest = if cents < 0 { -(cents % 100) } else { cents % 100 }
+    let sign = if cents < 0 and whole == 0 { "-" } else { "" }
+    if rest == 0 { return "{sign}{whole}" }
+    if rest % 10 == 0 { return "{sign}{whole}.{rest / 10}" }
+    return if rest < 10 { "{sign}{whole}.0{rest}" } else { "{sign}{whole}.{rest}" }
+}
+pub fn round(n: Float) -> Int = if n < 0.0 { -to_int(0.5 - n) } else { to_int(n + 0.5) }
+
+const DIGITS = "0123456789abcdef"
+pub fn hex(c: Int) -> Text {
+    var out = "#"
+    let last = if c & 255 == 255 { 6 } else { 8 }
+    for i in 0..last {
+        let d = (c >> (28 - 4 * i)) & 15
+        out += DIGITS.slice(d, d + 1)
+    }
+    return out
+}
+// The closest of some names, or "" when nothing is near enough to be a slip of the fingers.
+pub fn nearest(word: Text, names: List[Text]) -> Text {
+    var best = ""
+    var score = if word.len < 5 { 2 } else { 3 }
+    for n in names {
+        let d = distance(word, n)
+        if d < score { best = n; score = d }
+    }
+    return best
+}
+fn distance(a: Text, b: Text) -> Int {
+    var row: List[Int] = []
+    for i in 0..b.len + 1 { row.push(i) }
+    for i in 0..a.len {
+        var corner = row[0]
+        row[0] = i + 1
+        for j in 0..b.len {
+            let above = row[j + 1]
+            var best = if a.byte(i) == b.byte(j) { corner } else { corner + 1 }
+            if above + 1 < best { best = above + 1 }
+            if row[j] + 1 < best { best = row[j] + 1 }
+            corner = above
+            row[j + 1] = best
+        }
+    }
+    return row[b.len]
+}

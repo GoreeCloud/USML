@@ -1,0 +1,142 @@
+// Measures and breaks text with the built-in font, so a layout is the same on every device.
+use fontdata
+use syntax
+
+pub const EM = 2000.0
+pub struct Glyph { pub advance: Float, pub from: Int, pub to: Int }
+pub struct Face { pub data: Text, pub glyphs: Map[Int, Glyph] }
+// Faces: 0 regular, 1 semibold, 2 display (semibold, drawn for large sizes), 3 monospaced.
+pub struct Fonts { pub faces: List[Face] }
+
+pub fn load() -> Fonts = Fonts { faces: [face(fontdata.REGULAR), face(fontdata.SEMIBOLD), face(fontdata.DISPLAY), face(fontdata.MONO)] }
+fn face(data: Text) -> Face {
+    var glyphs: Map[Int, Glyph] = Map.new()
+    // Codi 0.0.6 loses the first whole-number key a program puts in a map when GCC builds it. This one is not missed.
+    glyphs.set(-1, Glyph { advance: 0.0, from: 0, to: 0 })
+    var at = 0
+    while at < data.len {
+        var n = [0, 0]
+        for k in 0..2 {
+            while data.byte(at) != 32 { n[k] = n[k] * 10 + data.byte(at) - 48; at += 1 }
+            at += 1
+        }
+        let from = at
+        while at < data.len and data.byte(at) != 10 { at += 1 }
+        glyphs.set(n[0], Glyph { advance: to_float(n[1]), from: from, to: at })
+        at += 1
+    }
+    return Face { data: data, glyphs: glyphs }
+}
+pub fn codes(t: Text) -> List[Int] {
+    var out: List[Int] = []
+    var i = 0
+    while i < t.len {
+        let c = t.byte(i)
+        let more = if c < 128 { 0 } else if c < 224 { 1 } else if c < 240 { 2 } else { 3 }
+        var v = if more == 0 { c } else if more == 1 { c & 31 } else if more == 2 { c & 15 } else { c & 7 }
+        for k in 1..more + 1 { if i + k < t.len { v = v * 64 + (t.byte(i + k) & 63) } }
+        out.push(v)
+        i += more + 1
+    }
+    return out
+}
+// Large text is set a little tighter, as a typesetter would.
+pub fn tracking(size: Float) -> Float = if size >= 40.0 { -0.022 * size } else if size >= 28.0 { -0.018 * size } else if size >= 20.0 { -0.01 * size } else { 0.0 }
+pub fn has(f: Fonts, face: Int, code: Int) -> Bool = f.faces[face].glyphs.has(code)
+pub fn advance(f: Fonts, face: Int, code: Int) -> Float = match f.faces[face].glyphs.get(code) { Some(g) => g.advance, None => 1200.0 }
+// The parts of a word that can go on separate lines: after a hyphen or a slash between letters, as in well-known.
+fn parts(w: Text) -> List[Text] {
+    if not w.contains("-") and not w.contains("/") { return [w] }
+    var out: List[Text] = []
+    var from = 0
+    for i in 1..w.len {
+        let c = w.byte(i)
+        if (c == 45 or c == 47) and i + 1 < w.len and letter(w.byte(i - 1)) and letter(w.byte(i + 1)) { out.push(w.slice(from, i + 1)); from = i + 1 }
+    }
+    out.push(w.slice(from, w.len))
+    return out
+}
+fn letter(c: Int) -> Bool = (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c >= 128
+pub fn width(f: Fonts, t: Text, face: Int, size: Float) -> Float {
+    if t.len == 0 { return 0.0 }
+    var sum = 0.0
+    var n = 0
+    for c in codes(t) { sum += f.advance(face, c); n += 1 }
+    return sum * size / EM + tracking(size) * to_float(n - 1)
+}
+// The widest single word: text can't be narrower than this without breaking one.
+pub fn widest_word(f: Fonts, t: Text, face: Int, size: Float) -> Float {
+    var most = 0.0
+    for line in t.split("\n") {
+        for word in line.split(" ") {
+            for w in parts(word) {
+                let n = f.width(w, face, size)
+                if n > most { most = n }
+            }
+        }
+    }
+    return most
+}
+// Breaks text into lines no wider than `room`, and shortens the last one if `most` lines are not enough (0 for no limit).
+pub fn wrap(f: Fonts, t: Text, face: Int, size: Float, room: Float, most: Int) -> List[Text] {
+    var out: List[Text] = []
+    for line in t.split("\n") {
+        var now = ""
+        for word in line.split(" ") {
+            let bits = parts(word); for b in 0..bits.len {
+                let w = bits[b]
+                let longer = if b > 0 { now + w } else if now == "" { w } else { now + " " + w }
+                if f.width(longer, face, size) <= room + 0.01 { now = longer; continue }
+                if now != "" { out.push(now) }
+                now = w
+                // One word that is too long by itself is broken between letters.
+                while f.width(now, face, size) > room + 0.01 and now.chars().len > 1 {
+                    let c = now.chars()
+                    var k = 1
+                    while k < c.len and f.width(part(c, 0, k + 1), face, size) <= room { k += 1 }
+                    if k == c.len { break }
+                    out.push(part(c, 0, k))
+                    now = part(c, k, c.len)
+                }
+            }
+        }
+        out.push(now)
+    }
+    if most == 0 or out.len <= most { return out }
+    var short: List[Text] = []
+    for i in 0..most { short.push(out[i]) }
+    var c = short[most - 1].chars()
+    while c.len > 0 and f.width(part(c, 0, c.len) + "…", face, size) > room { c.pop() }
+    short[most - 1] = part(c, 0, c.len).trim() + "…"
+    return short
+}
+// Breaks text so that no line looks left over. A heading gets lines of about the same length (`even`). Other text only
+// avoids a single word on its last line. Neither ever adds a line.
+pub fn settle(f: Fonts, t: Text, face: Int, size: Float, room: Float, even: Bool) -> List[Text] {
+    let first = f.wrap(t, face, size, room, 0)
+    if first.len < 2 or first.len > 12 or t.contains("\n") { return first }
+    if even {
+        var low = room * 0.4
+        var high = room
+        for i in 0..9 {
+            let mid = (low + high) / 2.0
+            if f.widest_word(t, face, size) <= mid and f.wrap(t, face, size, mid, 0).len == first.len { high = mid } else { low = mid }
+        }
+        return f.wrap(t, face, size, high, 0)
+    }
+    if first[first.len - 1].contains(" ") { return first }
+    for i in 1..12 {
+        let less = room * (1.0 - to_float(i) * 0.02)
+        // Never so narrow that a word has to be broken.
+        if less < f.widest_word(t, face, size) { break }
+        let next = f.wrap(t, face, size, less, 0)
+        if next.len != first.len { break }
+        if next[next.len - 1].contains(" ") { return next }
+    }
+    return first
+}
+fn part(c: List[Text], from: Int, to: Int) -> Text {
+    var out = ""
+    for i in from..to { out += c[i] }
+    return out
+}

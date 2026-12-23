@@ -1,0 +1,11 @@
+usml 0.1
+
+page "Hello" {
+  lang: "en"
+  pad: 6u
+  gap: 3u
+
+  heading "Hello, GoreeCloud" { level: 1 }
+  text "One tree holds the meaning, the words and the look."
+  button "Say hello" { action: greet }
+}

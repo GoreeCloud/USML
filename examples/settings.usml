@@ -1,0 +1,151 @@
+usml 0.2
+
+// A settings screen in the shape GoreeCloud apps share. The app, versions and dates are made up.
+
+theme { accent: iris }
+
+data devices(icon: word, name: text, seen: text, state: text, tone: word = positive) {
+  user     "This laptop" "Now"           "Up to date"
+  bell     "Phone"       "4 minutes ago" "Up to date"
+  external "Old tablet"  "11 weeks ago"  "Signed out" neutral
+}
+
+data help(icon: word, title: text, about: text, to: text) {
+  help     "Help and answers"  "Guides, and fixes for common problems" "support/help"
+  alert    "Report a problem"  "You see everything before it is sent"  "support/report"
+  sparkle  "Suggest a feature" "Read what others have asked for"       "support/ideas"
+  external "Source code"       "Apache-2.0, on GitHub"                 "source"
+}
+
+style quiet { size: support; color: text-soft }
+style group { fill: surface; radius: lg; pad: 2u 6u }
+
+component Setting(title: text, about: text) {
+  item {
+    pad: 4u 0
+    gap: 6u
+    when width < 520 { flow: column; gap: 3u }
+    column {
+      width: fill
+      text "{title}" { weight: semibold }
+      text quiet "{about}"
+    }
+    slot
+  }
+}
+
+page "Settings" {
+  lang: "en"
+
+  main {
+    max-width: 860
+    place: center
+    pad: 10u 6u
+    gap: 8u
+    when width < compact { pad: 6u 4u; gap: 6u }
+
+    header {
+      gap: 5u
+      heading "Settings" { level: 1; size: display }
+      field "Search settings" { hint: "Try backup, or dark" }
+    }
+
+    section {
+      label: "Appearance"
+      gap: 3u
+      heading "Appearance" { size: heading }
+      list group {
+        Setting(title: "Theme", about: "Automatic follows this device.") {
+          choice "" {
+            label: "Theme"
+            options: "Light" "Dark" "Automatic"
+            value: "Automatic"
+            width: fill
+            max-width: 300
+            action: set-theme
+          }
+        }
+        divider
+        Setting(title: "Text size", about: "Changes text in every window.") {
+          choice "" {
+            label: "Text size"
+            options: "Smaller" "Standard" "Larger"
+            value: "Standard"
+            width: fill
+            max-width: 300
+            action: set-text-size
+          }
+        }
+      }
+    }
+
+    section {
+      label: "Your devices"
+      gap: 3u
+      row {
+        gap: 2u
+        heading "Your devices" { size: heading }
+        badge "New" { tone: accent }
+      }
+      column group {
+        table "Devices that sync with this account" {
+          head {
+            cell "Device"
+            cell "Last seen"
+            cell "State" { align: end }
+          }
+          each device in devices {
+            line {
+              cell {
+                icon "" { name: {device.icon}; size: 20; color: text-soft }
+                text "{device.name}"
+              }
+              cell "{device.seen}"
+              cell { align: end; badge "{device.state}" { tone: {device.tone} } }
+            }
+          }
+        }
+      }
+      text quiet {
+        "Devices are signed out after "
+        strong "90 days"
+        " without use. "
+        link "Change this" { to: "settings/sign-out" }
+      }
+    }
+
+    section {
+      label: "Privacy"
+      gap: 3u
+      heading "Privacy" { size: heading }
+      column group {
+        toggle "Share how you use the app" { action: set-analytics }
+        divider
+        toggle "Lock when the screen turns off" { on: yes; action: set-lock }
+      }
+      text quiet "Sharing is off until you turn it on. You can see and delete everything that was collected."
+    }
+
+    section {
+      label: "Help and about"
+      gap: 3u
+      heading "Help and about" { size: heading }
+      list group {
+        each h in help {
+          when not h.first { divider }
+          item {
+            pad: 3u 0
+            icon "" { name: {h.icon}; color: text-soft }
+            column {
+              width: fill
+              link "{h.title}" { to: {h.to}; color: text }
+              text quiet "{h.about}"
+            }
+            icon "" { name: chevron-right; size: 20; color: text-soft }
+          }
+        }
+      }
+      text quiet "Version 2.4.0, build 318, Stable. Released December 9, 2026, revision 7c1e04b."
+    }
+  }
+}

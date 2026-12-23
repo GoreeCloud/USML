@@ -1,0 +1,62 @@
+// Puts real data in place of the sample rows in a file: `usml render page.usml --data live.json`.
+//
+//     { "services": [ { "name": "Drive", "state": "Running" } ] }
+//
+// The file's columns are the contract. Data that does not fit is an error, and it can only ever become text, numbers,
+// colors and names; it can't add elements or properties.
+use std.json
+use syntax
+
+fn bad(var issues: List[syntax.Issue], at: syntax.At, what: Text, help: Text) { syntax.note(var issues, "error", "data", at, what, help) }
+pub fn replace(var f: syntax.File, source: Text, var issues: List[syntax.Issue]) {
+    let j = json.parse(source) catch why { bad(var issues, syntax.none_at(), "the data can't be read: {why}", ""); return }
+    let sets = match j { Object(o) => o, _ => { bad(var issues, syntax.none_at(), "the data has to be an object with a list for each name", "for example: \{ \"services\": [ \{ \"name\": \"Drive\" \} ] \}"); return } }
+    for s in sets {
+        var found = false
+        for i in 0..f.data.len {
+            if f.data[i].name != s.name { continue }
+            found = true
+            let list = match s.value { List(l) => l, _ => { bad(var issues, f.data[i].at, "`{s.name}` in the data is not a list", ""); continue } }
+            var out: List[List[syntax.Val]] = []
+            for k in 0..list.len {
+                var row: List[syntax.Val] = []
+                for c in f.data[i].columns {
+                    match list[k].get(c.name) {
+                        Some(v) => { match value(v, c.kind) { Some(x) => row.push(x), None => { bad(var issues, c.at, "row {k + 1} of `{s.name}` in the data has a `{c.name}` that is not a {c.kind}", ""); row.push(c.value) } } }
+                        None => { if c.required { bad(var issues, c.at, "row {k + 1} of `{s.name}` in the data has no `{c.name}`", "") }; row.push(c.value) }
+                    }
+                }
+                out.push(row)
+            }
+            f.data[i].rows = out
+        }
+        if not found { bad(var issues, syntax.none_at(), "the data has `{s.name}`, but this file has no data with that name", "") }
+    }
+}
+fn value(j: json.Json, kind: Text) -> Option[syntax.Val] {
+    match j {
+        Text(t) => {
+            if kind == "text" { return Option.Some(syntax.Val.Str([syntax.Part.Lit(t)])) }
+            // Only plain names, so a value can't carry anything else into the page.
+            if (kind == "word" or kind == "color") and t.len > 0 and t.len < 60 and plain(t) { return Option.Some(syntax.Val.Word(t)) }
+            if kind == "color" and (t.len == 7 or t.len == 9) and t.byte(0) == 35 {
+                var v = 0
+                for i in 1..t.len {
+                    let d = "0123456789abcdef".find(t.slice(i, i + 1))
+                    if d < 0 { return Option.None }
+                    v = v * 16 + d
+                }
+                return Option.Some(syntax.Val.Hex(if t.len == 7 { v * 256 + 255 } else { v }))
+            }
+        }
+        Number(n) => { if kind == "number" and n < 1000000000 and n > -1000000000 { return Option.Some(syntax.Val.Num(to_float(n))) } }
+        Decimal(d) => { if kind == "number" and d < 1000000000.0 and d > -1000000000.0 { return Option.Some(syntax.Val.Num(d)) } }
+        Bool(b) => { if kind == "yesno" { return Option.Some(syntax.Val.Word(if b { "yes" } else { "no" })) } }
+        _ => {}
+    }
+    return Option.None
+}
+fn plain(t: Text) -> Bool {
+    for i in 0..t.len { let c = t.byte(i); if not ((c >= 97 and c <= 122) or c == 45 or (c >= 48 and c <= 57 and i > 0)) { return false } }
+    return true
+}

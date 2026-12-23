@@ -1,0 +1,28 @@
+usml 0.1
+
+// Everything wrong with this page is caught before anyone sees it.
+
+page "Sign up" {
+  lang: "en"
+  pad: 6u
+  gap: 4u
+
+  heading "Join the family server" { level: 1 }
+  heading "Your details" { level: 4 }
+
+  text "We never share your address." { color: #b5b5b5 }
+
+  column {
+    padding: 16
+    fild "Name" { hint: "Ada" }
+    field "Email" { hint: "ada@example.com" }
+  }
+
+  image "" { source: "welcome" }
+
+  row {
+    gap: 2u
+    button "Create my account on the family server" { action: sign-up; min-width: 320 }
+    button "" { icon: close; look: quiet; height: 30 }
+  }
+}

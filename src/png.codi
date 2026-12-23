@@ -1,0 +1,88 @@
+// Writes PNG files. Each row is stored as its difference from the row above, which leaves long runs of zeros in most
+// interfaces; those runs are then packed with DEFLATE's fixed codes.
+use raster
+
+struct Bits { out: List[Int], hold: Int, n: Int }
+
+fn put(var b: Bits, value: Int, count: Int) {
+    b.hold = b.hold | (value << b.n)
+    b.n += count
+    while b.n >= 8 { b.out.push(b.hold & 255); b.hold = b.hold >> 8; b.n -= 8 }
+}
+// Huffman codes go in with their highest bit first.
+fn code(var b: Bits, value: Int, count: Int) {
+    var r = 0
+    for i in 0..count { r = (r << 1) | ((value >> i) & 1) }
+    put(var b, r, count)
+}
+fn symbol(var b: Bits, v: Int) {
+    if v < 144 { code(var b, 48 + v, 8) } else if v < 256 { code(var b, 400 + v - 144, 9) } else if v < 280 { code(var b, v - 256, 7) } else { code(var b, 192 + v - 280, 8) }
+}
+// Repeat the last byte `len` times (3 to 258).
+fn repeat(var b: Bits, len: Int) {
+    if len == 258 { symbol(var b, 285) } else if len < 11 { symbol(var b, 254 + len) } else {
+        // Lengths grow in groups of four codes; each group has one more extra bit.
+        var extra = 1
+        var base = 11
+        var first = 265
+        while len >= base + (4 << extra) { base += 4 << extra; first += 4; extra += 1 }
+        let step = (len - base) >> extra
+        symbol(var b, first + step)
+        put(var b, len - base - (step << extra), extra)
+    }
+    // Distance 1.
+    put(var b, 0, 5)
+}
+fn number(var out: List[Int], v: Int) { for s in [24, 16, 8, 0] { out.push((v >> s) & 255) } }
+fn chunk(var out: List[Int], name: List[Int], data: List[Int], table: List[Int]) {
+    number(var out, data.len)
+    var crc = 4294967295
+    for part in [name, data] { for x in part { out.push(x); crc = table[(crc ^ x) & 255] ^ (crc >> 8) } }
+    number(var out, crc ^ 4294967295)
+}
+pub fn encode(m: raster.Image) -> List[Int] {
+    var table: List[Int] = []
+    for i in 0..256 {
+        var c = i
+        for k in 0..8 { c = if c & 1 == 1 { 3988292384 ^ (c >> 1) } else { c >> 1 } }
+        table.push(c)
+    }
+    var b = Bits { out: [120, 1], hold: 0, n: 0 }
+    put(var b, 1, 1)
+    put(var b, 1, 2)
+    var s1 = 1
+    var s2 = 0
+    var last = -1
+    var run = 0
+    for y in 0..m.h {
+        for i in 0..m.w * 3 + 1 {
+            var v = 2
+            if i > 0 {
+                let at = y * m.w + (i - 1) / 3
+                let shift = 16 - 8 * ((i - 1) % 3)
+                v = (((m.px[at] >> shift) & 255) - if y == 0 { 0 } else { (m.px[at - m.w] >> shift) & 255 }) & 255
+            }
+            s1 = (s1 + v) % 65521
+            s2 = (s2 + s1) % 65521
+            if v == last and run < 258 { run += 1; continue }
+            if run >= 3 { repeat(var b, run) } else { for k in 0..run { symbol(var b, last) } }
+            run = 0
+            if v == last { run = 1; continue }
+            symbol(var b, v)
+            last = v
+        }
+    }
+    if run >= 3 { repeat(var b, run) } else { for k in 0..run { symbol(var b, last) } }
+    symbol(var b, 256)
+    if b.n > 0 { put(var b, 0, 8 - b.n) }
+    number(var b.out, (s2 << 16) + s1)
+    var head: List[Int] = []
+    number(var head, m.w)
+    number(var head, m.h)
+    for x in [8, 2, 0, 0, 0] { head.push(x) }
+    var out = [137, 80, 78, 71, 13, 10, 26, 10]
+    chunk(var out, [73, 72, 68, 82], head, table)
+    chunk(var out, [73, 68, 65, 84], b.out, table)
+    chunk(var out, [73, 69, 78, 68], [], table)
+    return out
+}

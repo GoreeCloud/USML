@@ -1,0 +1,262 @@
+usml 0.3
+
+// First designs for GoreeCloud Vault, drawn from the written plan. There is no Vault interface yet. All data is invented.
+
+theme { accent: moss }
+
+data places(icon: word, name: text, to: text, here: yesno) {
+  home     "Overview"  "overview"  no
+  lock     "Passwords" "passwords" yes
+  user     "Passkeys"  "passkeys"  no
+  clock    "MFA"       "mfa"       no
+  folder   "Chambers"  "chambers"  no
+  users    "Family"    "family"    no
+  shield   "Sentinel"  "sentinel"  no
+  list     "Timeline"  "timeline"  no
+  settings "Settings"  "settings"  no
+}
+
+data records(name: text, who: text, chamber: text, here: yesno, warn: yesno) {
+  "Example Bank"     "ada@example.com"   "Household" no  no
+  "Example Mail"     "ada@example.com"   "Personal"  yes no
+  "Garden forum"     "ada-l"             "Personal"  no  yes
+  "Home router"      "admin"             "Household" no  no
+  "Library card"     "2041 5588"         "Household" no  no
+  "Rail tickets"     "ada@example.com"   "Travel"    no  no
+  "School portal"    "lovelace-family"   "Household" no  yes
+  "Seed shop"        "ada@example.com"   "Personal"  no  no
+  "Sample streaming" "house@example.com" "Household" no  no
+  "Weather station"  "station-4"         "Household" no  no
+}
+
+style quiet { size: support; color: text-soft }
+style card { fill: surface; radius: lg; pad: 6u; gap: 5u }
+
+component Record(name: text, who: text, chamber: text, here: yesno, warn: yesno) {
+  item {
+    current: {here}
+    action: open-record
+    pad: 2u 3u
+    gap: 3u
+    radius: md
+    column {
+      width: fill
+      text "{name}" { weight: semibold }
+      text quiet "{who} · {chamber}"
+    }
+    when warn { badge "Used twice" { tone: warning; icon: alert } }
+  }
+}
+
+// One field of a record, with what can be done with it.
+component Part(name: text, value: text, hide: yesno = no) {
+  row {
+    gap: 2u
+    align: bottom
+    field "{name}" { value: "{value}"; secret: {hide}; font: mono; width: fill }
+    button "" { label: "Copy {name}"; icon: file; look: quiet; action: copy-value }
+  }
+}
+
+component Sample {
+  section {
+    label: "About this design"
+    fill: accent-soft
+    radius: sm
+    pad: 3u 4u
+    text {
+      strong "A design, not an app."
+      " Everything here is invented. Don't use Vault for real passwords yet."
+    }
+  }
+}
+
+page "Vault, passwords" {
+  lang: "en"
+  height: fill
+
+  row {
+    height: fill
+    gap: 0
+
+    when page-width >= medium {
+      aside {
+        label: "Places"
+        width: 220
+        height: fill
+        fill: surface
+        pad: 5u 3u
+        gap: 4u
+        text "Vault" { size: section; weight: semibold; pad: 0 14 }
+        nav {
+          label: "Places"
+          flow: column
+          gap: 0
+          height: fill
+          scroll: yes
+          each p in places { destination "{p.name}" { icon: {p.icon}; to: "{p.to}"; current: {p.here}; width: fill } }
+        }
+        button "Lock now" { icon: lock; look: secondary; action: lock; width: fill }
+      }
+    }
+
+    main {
+      width: fill
+      height: fill
+      gap: 0
+
+      row {
+        width: fill
+        height: fill
+        gap: 0
+
+        column {
+          width: fill
+          height: fill
+          gap: 4u
+          pad: 6u 4u 0 4u
+
+          header {
+            heading "Passwords" { level: 1; size: title }
+            text quiet "10 in 3 open chambers · Offline, on this device only" { announce: yes }
+          }
+          field "Search passwords" { icon: search; hint: "Name or user name" }
+          list {
+            label: "Passwords"
+            height: fill
+            scroll: yes
+            gap: 1u
+            pad: 0 3u 4u 0
+            each r in records { Record(name: {r.name}, who: {r.who}, chamber: {r.chamber}, here: {r.here}, warn: {r.warn}) }
+            else { text "No passwords in the open chambers." }
+          }
+        }
+
+        when page-width >= 1000 {
+          section {
+            label: "Example Mail"
+            width: 420
+            height: fill
+            fill: surface
+            pad: 6u 5u
+            gap: 5u
+            scroll: yes
+            Sample
+            column {
+              heading "Example Mail" { level: 2; size: section }
+              text quiet "Password · Personal chamber"
+            }
+            Part(name: "User name", value: "ada@example.com")
+            Part(name: "Password", value: "not-a-real-password", hide: yes)
+            column {
+              gap: 1u
+              text "One-time code" { size: label; weight: semibold }
+              row {
+                gap: 3u
+                text "492 031" { font: mono; size: section; width: fill }
+                button "" { label: "Copy one-time code"; icon: file; look: quiet; action: copy-code }
+              }
+              text quiet "Changes in 18 seconds"
+            }
+            divider
+            text quiet "Password changed 41 days ago. Not used anywhere else in your open chambers."
+            row {
+              gap: 3u
+              wrap: yes
+              button "Edit" { icon: edit; action: edit-record }
+              button "History" { icon: clock; look: secondary; action: show-history }
+            }
+          }
+        }
+      }
+
+      when page-width < medium {
+        nav {
+          label: "Places"
+          width: fill
+          pad: 1u 2u
+          gap: 0
+          fill: surface
+          destination "Passwords" { flow: column; icon: lock; to: "passwords"; current: yes; width: fill }
+          destination "MFA" { flow: column; icon: clock; to: "mfa"; width: fill }
+          destination "Chambers" { flow: column; icon: folder; to: "chambers"; width: fill }
+          destination "More" { flow: column; icon: menu; to: "more"; width: fill }
+        }
+      }
+    }
+  }
+}
+
+page "Vault, locked" {
+  lang: "en"
+  height: fill
+
+  main {
+    height: fill
+    align: center middle
+    pad: 6u 4u
+    gap: 5u
+
+    form card {
+      action: unlock
+      width: fill
+      max-width: 440
+      icon "" { name: lock; size: 32; color: accent }
+      header {
+        gap: 1u
+        heading "Vault is locked" { level: 1; size: section }
+        text quiet "Your credentials. Your devices. Your control."
+      }
+      field "Passphrase" { secret: yes }
+      checkbox "Stay unlocked for 10 minutes" { action: set-stay }
+      button "Unlock" { action: unlock; width: fill }
+      divider
+      column {
+        gap: 1u
+        text quiet "Forgotten it? Your recovery key opens Vault too. Nobody else can reset it for you."
+        link "Use the recovery key" { to: "unlock/recovery" }
+      }
+    }
+    column {
+      width: fill
+      max-width: 440
+      Sample
+    }
+  }
+}
+
+page "Vault, new password" {
+  lang: "en"
+
+  main {
+    max-width: 640
+    place: center
+    pad: 8u 4u
+    gap: 5u
+
+    header {
+      heading "New password" { level: 1; size: title }
+      text quiet "Made on this device. Hidden until you choose to see it, and not saved until you choose Use."
+    }
+    Sample
+
+    form card {
+      action: use-password
+      choice "Kind" { options: "Password" "Passphrase" "PIN"; value: "Password"; action: set-kind }
+      Part(name: "New password", value: "example-Only-7Q-not-Random", hide: yes)
+      slider "Length" { range: 12 256; value: 26; action: set-length }
+      column {
+        checkbox "Capital letters" { on: yes; action: set-capitals }
+        checkbox "Numbers" { on: yes; action: set-numbers }
+        checkbox "Symbols" { on: yes; action: set-symbols }
+        checkbox "Leave out letters that look alike, such as l and I" { action: set-clear }
+      }
+      row {
+        gap: 3u
+        wrap: yes
+        button "Use" { icon: check; action: use-password }
+        button "Make another" { icon: sync; look: secondary; action: make-another }
+      }
+    }
+  }
+}

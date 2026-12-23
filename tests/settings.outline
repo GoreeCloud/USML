@@ -1,0 +1,71 @@
+page "Settings"
+  main
+    header
+      heading "Settings" (level 1)
+      text field "Search settings"
+    region "Appearance"
+      heading "Appearance" (level 2)
+      list
+        list item
+          text "Theme"
+          text "Automatic follows this device."
+          radio group "Theme" (Light, Dark, Automatic chosen, does set-theme)
+        list item
+          text "Text size"
+          text "Changes text in every window."
+          radio group "Text size" (Smaller, Standard chosen, Larger, does set-text-size)
+    region "Your devices"
+      heading "Your devices" (level 2)
+      text "New"
+      table "Devices that sync with this account"
+        row
+          column header
+            text "Device"
+          column header
+            text "Last seen"
+          column header
+            text "State"
+        row
+          cell
+            text "This laptop"
+          cell
+            text "Now"
+          cell
+            text "Up to date"
+        row
+          cell
+            text "Phone"
+          cell
+            text "4 minutes ago"
+          cell
+            text "Up to date"
+        row
+          cell
+            text "Old tablet"
+          cell
+            text "11 weeks ago"
+          cell
+            text "Signed out"
+      text "Devices are signed out after 90 days without use. Change this"
+        link "Change this" (to settings/sign-out)
+    region "Privacy"
+      heading "Privacy" (level 2)
+      switch "Share how you use the app" (off, does set-analytics)
+      switch "Lock when the screen turns off" (on, does set-lock)
+      text "Sharing is off until you turn it on. You can see and delete everything that was collected."
+    region "Help and about"
+      heading "Help and about" (level 2)
+      list
+        list item
+          link "Help and answers" (to support/help)
+          text "Guides, and fixes for common problems"
+        list item
+          link "Report a problem" (to support/report)
+          text "You see everything before it is sent"
+        list item
+          link "Suggest a feature" (to support/ideas)
+          text "Read what others have asked for"
+        list item
+          link "Source code" (to source)
+          text "Apache-2.0, on GitHub"
+      text "Version 2.4.0, build 318, Stable. Released December 9, 2026, revision 7c1e04b."
