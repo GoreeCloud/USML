@@ -1,0 +1,74 @@
+page "Tasks"
+  navigation "Places"
+    text "Tasks"
+    link "Inbox" (4, to inbox)
+    link "Today" (current, 5, to today)
+    link "Upcoming" (12, to upcoming)
+    link "Favorites" (3, to favorites)
+    text "LISTS"
+    link "Home" (9, to lists/home)
+    link "Shopping" (6, to lists/shopping)
+    link "Garden" (4, to lists/garden)
+    link "Server upkeep" (5, to lists/server-upkeep)
+    link "Completed" (to completed)
+    link "Settings" (to settings)
+  main
+    header
+      text "TUESDAY, DECEMBER 22"
+      heading "Five things today" (level 1)
+    list "Today"
+      list item (does open-task)
+        text "Late"
+        checkbox "Finish: Replace the hallway smoke alarm battery" (not ticked, does finish-task)
+        text "Replace the hallway smoke alarm battery"
+        text "Home"
+        text "· Was due yesterday"
+      list item (current, does open-task)
+        text "9:00"
+        checkbox "Finish: Check that last night's backup finished" (not ticked, does finish-task)
+        text "Check that last night's backup finished"
+        text "Server upkeep"
+        text "· Every day"
+      list item (does open-task)
+        text "11:30"
+        checkbox "Finish: Order seed potatoes" (not ticked, does finish-task)
+        text "Order seed potatoes"
+        text "Garden"
+      list item (does open-task)
+        text "14:30"
+        checkbox "Finish: Book the car in for its yearly service and ask about the noise from the left front wheel" (not ticked, does finish-task)
+        text "Book the car in for its yearly service and ask about the noise from the left front wheel"
+        text "Home"
+      list item (does open-task)
+        text "Later"
+        checkbox "Finish: Pick up bread, oat milk and washing powder" (not ticked, does finish-task)
+        text "Pick up bread, oat milk and washing powder"
+        text "Shopping"
+        text "· 3 of 7 ticked"
+  form "New task" (does add-task)
+    text field "New task"
+    button "Choose a time" (does set-due)
+    button "Choose a list" (does move-task)
+    button "Add task" (does add-task)
+  complementary "The chosen task"
+    text "Server upkeep"
+    button "More for this task" (closed, does more)
+    heading "Check that last night's backup finished" (level 2)
+    list "Details"
+      list item
+        text "Today at 9:00"
+        button "Change" (does set-due)
+      list item
+        text "Every day"
+        button "Change" (does set-repeat)
+      list item
+        text "High priority"
+        button "Change" (does set-priority)
+      list item
+        switch "Remind me" (on, does set-reminder)
+    region "Steps"
+      heading "2 of 3 steps" (level 3)
+      checkbox "Open the backup report" (ticked, crossed out, does tick-step)
+      checkbox "Compare the size with last week" (ticked, crossed out, does tick-step)
+      checkbox "Restore one file as a test" (not ticked, does tick-step)
+    text "Changed on this device 2 minutes ago. Not sent anywhere."

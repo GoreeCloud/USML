@@ -265,6 +265,9 @@ fn collisions(src: Text, width: Float, f: fonts.Fonts) -> Text {
                 for p in seen { if o.x < p.x + p.w - 0.1 and p.x < o.x + o.w - 0.1 and o.y - o.r * 0.7 < p.y and p.y - p.r * 0.7 < o.y { return "at {syntax.number(width)}, \"{o.text}\" touches \"{p.text}\"" } }
                 seen.push(o)
             }
+            // What is under a floating part, with its shadow or its glass, is meant to be covered, so only what comes after it counts there.
+            Glass => seen = seen.filter(fn(p) = p.x + p.w < o.x or p.x > o.x + o.w or p.y < o.y or p.y - p.r > o.y + o.h)
+            Shadow => seen = seen.filter(fn(p) = p.x + p.w < o.x or p.x > o.x + o.w or p.y < o.y or p.y - p.r > o.y + o.h)
             _ => {}
         }
     }
@@ -272,7 +275,7 @@ fn collisions(src: Text, width: Float, f: fonts.Fonts) -> Text {
 }
 test "no words leave their element or touch each other" uses fs.read {
     let f = fonts.load()
-    for name in ["hello", "home-server", "reader", "settings", "screens/overview", "screens/contacts", "screens/memos", "screens/tasks", "screens/vault"] {
+    for name in ["hello", "home-server", "reader", "settings", "rebuilt/overview", "rebuilt/contacts", "rebuilt/memos", "screens/contacts", "screens/memos", "screens/tasks", "screens/vault"] {
         let src = try read_file("examples/{name}.usml")
         for i in 0..65 {
             let found = collisions(src, 320.0 + 20.0 * to_float(i), f)
@@ -382,7 +385,7 @@ fn four(top: Text, src: Text, width: Float, height: Float) -> engine.Result = en
 fn says(src: Text) -> Text { let r = four("", src, 600.0, 100.0); return if r.issues.len > 0 { r.issues.map(fn(i) = i.text).join(" / ") } else { scene.outline(r.scene) } }
 const DOT = "picture dot 20 10 \{\n #ff0000 | #0000ff \"M0 0H20V10H0Z\"\n ink \"M5 2L15 2L15 8L5 8ZM8 4V6H12V4Z\"\n\}"
 test "0.4 words need a 0.4 file" {
-    for w in ["group \"A\" \{ text \"x\" \}", "fold \"A\" \{ text \"x\" \}", "file \"A\"", "field \"A\" \{ rows: 3 \}", "text \"x\" \{ strike: yes \}", "grid \{ flow: board \}"] {
+    for w in ["column \{ material: lens; text \"x\" \}", "column \{ appearance: dark; text \"x\" \}", "group \"A\" \{ text \"x\" \}", "fold \"A\" \{ text \"x\" \}", "file \"A\"", "field \"A\" \{ rows: 3 \}", "text \"x\" \{ strike: yes \}", "grid \{ flow: board \}"] {
         let r = new(w, 600.0, 100.0)
         expect r.issues.len == 1 and r.issues[0].code == "version" and r.issues[0].help == "change the first line to `usml 0.4`"
     }
@@ -452,4 +455,31 @@ test "text follows the column it is in" {
     let r = four("", "column \{ width: 100; align: center; text \"A\" \{ size: title; weight: regular \} \}", 100.0, 100.0)
     let o = r.scene.ops.filter(fn(x) = x.text == "A")[0]
     expect o.face == 0 and close(o.x + o.w / 2.0, 50.0)
+}
+
+test "glass blurs what is behind it" {
+    let r = four("", "stack \{ height: 60\n row \{ gap: 0; column \{ width: 50; height: 60; fill: #000000 \}; column \{ width: 50; height: 60; fill: #ffffff \} \}\n column \{ id: g; material: lens; radius: 0; stroke: 0; shadow: 0; width: 100; height: 40 \} \}", 100.0, 60.0)
+    expect r.issues.len == 0
+    let m = raster.paint(r.scene, r.fonts, 1.0)
+    let at = fn(x: Int, y: Int) = m.px[y * 100 + x] & 255
+    // Below the glass the edge is sharp. Under it, dark turns to light bit by bit, behind a white veil.
+    expect at(48, 50) == 0 and at(51, 50) == 255
+    expect at(5, 20) < at(40, 20) and at(40, 20) < at(60, 20) and at(60, 20) < at(95, 20) and at(5, 20) > 200
+    // Words on glass are judged against the solid color GC UI gives for it, and SVG draws that color.
+    expect svg.write(r.scene, r.fonts, "T").contains("fill=\"#ffffff\"") and not svg.write(r.scene, r.fonts, "T").contains("fill-opacity=\"0.84")
+}
+test "a dark part of a light page" {
+    let r = four("", "column \{ appearance: dark; text \"in\" \}\ntext \"out\"", 100.0, 60.0)
+    expect r.issues.len == 0
+    let ink = fn(t: Text) = r.scene.ops.filter(fn(o) = o.text == t)[0].color
+    expect color.luminance(ink("in")) > 0.8 and color.luminance(ink("out")) < 0.1
+}
+test "dividers, overlines and pressed icons" {
+    let r = four("", "row \{ gap: 10; column \{ width: 20; height: 50 \}; divider \{ id: d \}; column \{ width: 20 \} \}\ntext \"AB\" \{ size: overline \}\ntext \"AB\" \{ size: 12; weight: semibold \}", 100.0, 60.0)
+    expect spot(r, "d") == "30 0 1 50"
+    let w = r.scene.ops.filter(fn(o) = o.text == "AB")
+    expect w[0].face == 4 and close(w[0].w - w[1].w, 2.0 * 220.0 * 12.0 / 2000.0)
+    let pressed = four("", "button \"\" \{ label: \"Favorite\"; icon: star; on: yes; action: a \}", 100.0, 60.0)
+    let loose = four("", "button \"\" \{ label: \"Favorite\"; icon: star; action: a \}", 100.0, 60.0)
+    expect pressed.scene.ops.len == loose.scene.ops.len and pressed.scene.ops.any(fn(o) = o.text.starts_with("M")) and not loose.scene.ops.any(fn(o) = o.text.starts_with("M"))
 }

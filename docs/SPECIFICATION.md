@@ -6,7 +6,7 @@ Internal document revision: rev.4. External document version: 0.4.0. Last edited
 
 ## 1. Files
 
-A USML file is UTF-8 text with the extension `.usml`. The first line that is not blank or a comment is `usml 0.4`. Files that say `usml 0.1`, `usml 0.2` or `usml 0.3` still work, but can't use what came later. Version 0.2 added `data`, `each` and text made of parts. Version 0.3 added `select`, `checkbox`, `slider`, `destination`, and the properties `range`, `current`, `count`, `secret`, `font`, `scroll`, `names-row`, `sort` and `announce`. Version 0.4 added `picture`, `group`, `fold`, `file`, `flow: board`, and the properties `rows`, `open` and `strike`. Comments run from `//` to the end of the line.
+A USML file is UTF-8 text with the extension `.usml`. The first line that is not blank or a comment is `usml 0.4`. Files that say `usml 0.1`, `usml 0.2` or `usml 0.3` still work, but can't use what came later. Version 0.2 added `data`, `each` and text made of parts. Version 0.3 added `select`, `checkbox`, `slider`, `destination`, and the properties `range`, `current`, `count`, `secret`, `font`, `scroll`, `names-row`, `sort` and `announce`. Version 0.4 added `picture`, `group`, `fold`, `file`, `flow: board`, and the properties `rows`, `open`, `strike`, `material` and `appearance`. Comments run from `//` to the end of the line.
 
 After that come any number of `theme`, `data`, `picture`, `style`, `component` and `page` blocks, in any order. There must be at least one page.
 
@@ -103,8 +103,10 @@ An icon is decorative unless it has a `label`. An image shows a `picture` from t
 | `color` | every element | Text and icon color |
 | `stroke` | every element | Outline: a width and a color |
 | `radius` | every element | Corner rounding: sm md lg xl full, or points |
+| `material` | elements that hold others | Surface or lens. Lens is frosted glass, for what floats above the content |
+| `appearance` | elements that hold others | Dark or light, whatever the rest of the page is |
 | `shadow` | every element | 0 to 4, from GC UI elevation |
-| `size` | `heading`, `text`, `link`, `badge`, `button`, `icon`, `words` | Display title section heading body support label, or points |
+| `size` | `heading`, `text`, `link`, `badge`, `button`, `icon`, `words` | Display title section heading body support label overline, or points |
 | `weight` | `heading`, `text`, `link`, `words`, `button` | Regular or semibold |
 | `lines` | `heading`, `text`, `link` | Most lines to show before shortening with … |
 | `level` | `heading` | 1 to 6, its place in the outline |
@@ -158,7 +160,9 @@ This works at any depth. The parents need no height of their own if they also fi
 
 **A board** (`flow: board`, with `columns` as in a grid) is for parts of uneven height. Each part goes into the column that is shortest so far. They are still read in the order they are written.
 
-**A button** shows its label on one line. If its `width` is set, a long label goes on to more lines.
+**A divider** between parts that stand side by side goes from top to bottom. Elsewhere it goes across.
+
+**A button** shows its label on one line. If its `width` is set, a long label goes on to more lines. A button that is pressed in, with `on: yes`, has a filled icon, so color is not the only sign.
 
 **A table** gives each column the width of what is in it. If the narrowest columns still do not fit, each row turns into labelled lines, with the headings as labels. Nothing is cut off and nothing scrolls sideways.
 
@@ -188,6 +192,10 @@ This works at any depth. The parents need no height of their own if they also fi
 `accent` is `neutral`, `iris`, `lagoon`, `ember` or `moss`, or any color. Every other entry in `theme` adds a color with a value for light and one for dark: `hero: #0b3b45 | #0e2f37`.
 
 `fill` with a GC UI color also sets the ink that belongs on it. With any other solid color, USML picks an ink with a contrast of at least 4.5. A later `color` replaces it.
+
+**Materials** follow GC UI's three layers. The page is Canvas. `material: surface` is a solid part that floats, with a thin edge and a small shadow. `material: lens` is frosted glass: what is behind it shows through, blurred, under a veil of GC UI's lens color. It is for navigation and for actions that stay in reach, not for things to read. Its text is checked against the solid color GC UI gives for it. In SVG files, glass is drawn in that solid color.
+
+`appearance: dark` or `light` gives one part of a page its own colors, whatever the rest of the page is. It brings its own fill and ink.
 
 ## 9. Pictures
 

@@ -9,4 +9,5 @@
 - GC UI decides how things look. Don't add a color, size or component style that GC UI does not have.
 - The engine must stay free of network access, and the web build of file access.
 - Look at the picture. A passing test does not show that a page looks right.
+- Before drawing a screen, read `docs/DESIGN_LANGUAGE.md` and `docs/VISUAL_QUALITY.md` in GoreeCloud/gc-ui. No boxed cards, navigation floats, and glass is only for what floats. `examples/screens` shows how.
 - Never describe a planned feature as working. Update `docs/` in the same change.

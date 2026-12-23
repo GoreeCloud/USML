@@ -1,6 +1,6 @@
 // Writes a scene as SVG, for print and for anything that wants shapes in place of pixels. Text becomes outlines.
 use fonts
-use raster
+use icons
 use scene
 use syntax
 
@@ -45,13 +45,15 @@ pub fn write(s: scene.Scene, f: fonts.Fonts, title: Text) -> Text {
             }
             // An outline holds only letters, digits and marks that `path` has checked.
             Shape => out += "<path transform=\"translate({n(o.x)} {n(o.y)}) scale({o.r})\" d=\"{safe(o.text)}\" fill=\"{paint(o.color)}/>\n"
+            // SVG can't blur what is behind a shape, so glass is solid there, as GC UI asks when there is no transparency.
+            Glass => out += "<rect x=\"{n(o.x)}\" y=\"{n(o.y)}\" width=\"{n(o.w)}\" height=\"{n(o.h)}\" rx=\"{n(r)}\" fill=\"{paint(o.color - (o.color & 255) + 255)}/>\n"
             Icon => {
                 var d = ""
-                for l in raster.strokes(o.text) {
+                for l in icons.strokes(o.text) {
                     var i = 0
                     while i + 1 < l.len { d += "{if i == 0 { "M" } else { "L" }}{n(l[i])} {n(l[i + 1])}"; i += 2 }
                 }
-                out += "<path transform=\"translate({n(o.x)} {n(o.y)}) scale({n(o.w / 24.0)})\" d=\"{d}\" fill=\"none\" stroke=\"{syntax.hex(o.color)}\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n"
+                out += "<path transform=\"translate({n(o.x)} {n(o.y)}) scale({n(o.w / 24.0)})\" d=\"{d}\" fill=\"none\" stroke=\"{syntax.hex(o.color)}\" stroke-width=\"{n(o.width * 24.0 / o.w)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n"
             }
         }
         if o.clip > 0 { out += "</g>\n" }

@@ -15,7 +15,12 @@ Not released. Older files still work. Everything here was needed to describe Con
 - Fixed rows that came out too wide when one part had a least width and another a greatest width
 - Fixed text that stayed at the start of a centered column
 - Fixed large text that stayed semibold with `weight: regular`
-- Added Contacts and Memos to the examples and the workspace
+- Added `material`, with GC UI's frosted glass, and `appearance` for a dark part of a light page
+- Added `size: overline`, for small titles set wide, and dividers that stand between columns
+- Added 45 icons from the Keyline set that GC UI ships
+- Headings are bolder, as in GC UI. A chosen item has an edge as well as a color, and a pressed button has a filled icon
+- Added new designs in GC UI for Contacts, Memos, Tasks and Vault. The copies of today's apps moved to `examples/rebuilt`
+- Took the boxed cards out of the home server and settings samples, because GC UI does not allow them
 
 ## 0.3.0-dev.1, 2026-12-22
 

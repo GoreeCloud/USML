@@ -20,7 +20,7 @@ source ─ lexer ─ parser ─ build ─ layout ─ scene ─┬─ raster ─ 
 | `color` | Mixing, contrast and matching inks |
 | `fonts`, `fontdata` | Measures and breaks text with the built-in font |
 | `layout` | Places every element |
-| `scene` | A flat list of six kinds of shape, the areas that parts which scroll are painted within, the accessibility tree, and the checks on what people will see |
+| `scene` | A flat list of seven kinds of shape, the areas that parts which scroll are painted within, the accessibility tree, and the checks on what people will see |
 | `raster`, `png`, `svg` | Pixels and files |
 | `tidy` | The formatter. It compares every word before and after, and leaves the file alone if anything would change |
 | `engine` | The whole path, shared by the command and the web build, and Every Width |

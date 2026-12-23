@@ -4,7 +4,7 @@ use catalog
 use engine
 use fonts
 use gcui
-use icondata
+use icons
 use png
 use raster
 use scene
@@ -123,7 +123,7 @@ fn render(path: Text, src: Text, a: List[Text]) -> Int! uses io, fs.read, fs.wri
     return 0
 }
 fn list() -> Text {
-    var out = "Elements that hold others: {catalog.CONTAINERS.split(",").join(", ")}\nOther elements: {catalog.LEAVES.split(",").join(", ")}\nColors: {gcui.COLORS.split(",").join(", ")}\nIcons: {icondata.ICONS.split("\n").map(fn(l) = l.split(":")[0]).join(", ")}\nTokens: {gcui.SOURCE}\n\n"
+    var out = "Elements that hold others: {catalog.CONTAINERS.split(",").join(", ")}\nOther elements: {catalog.LEAVES.split(",").join(", ")}\nColors: {gcui.COLORS.split(",").join(", ")}\nIcons: {icons.names().join(", ")}\nTokens: {gcui.SOURCE}\n\n"
     for r in catalog.rules() { out += "{r.name} ({r.takes}; {if r.fits == "any" { "every element" } else if r.fits == "boxes" { "elements that hold others" } else { r.fits.split(",").join(", ") }})\n    {r.does}\n" }
     return out.trim()
 }

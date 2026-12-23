@@ -27,8 +27,10 @@ fn table() -> List[Text] = [
     "color|color|any|text and icon color",
     "stroke|stroke|any|outline: a width and a color",
     "radius|radius|any|corner rounding: sm md lg xl full, or points",
+    "material|look|boxes|surface or lens. Lens is frosted glass, for what floats above the content",
+    "appearance|look|boxes|dark or light, whatever the rest of the page is",
     "shadow|count|any|0 to 4, from GC UI elevation",
-    "size|type|heading,text,link,badge,button,icon,words|display title section heading body support label, or points",
+    "size|type|heading,text,link,badge,button,icon,words|display title section heading body support label overline, or points",
     "weight|weight|heading,text,link,words,button|regular or semibold",
     "lines|count|heading,text,link|most lines to show before shortening with …",
     "level|count|heading|1 to 6, its place in the outline",
@@ -65,7 +67,7 @@ fn table() -> List[Text] = [
 
 // What came with USML 0.3. Older files have to raise their version before they use it.
 const NEW = "select,checkbox,slider,destination,range,current,count,secret,font,scroll,names-row,sort,announce"
-const NEWER = "group,fold,file,rows,open,strike"
+const NEWER = "group,fold,file,rows,open,strike,material,appearance"
 // The version a name came with, or 0 when it was there from the start.
 pub fn since(name: Text) -> Float = if NEWER.split(",").contains(name) { 0.4 } else if NEW.split(",").contains(name) { 0.3 } else { 0.0 }
 pub struct Rule { pub name: Text, pub takes: Text, pub fits: Text, pub does: Text }

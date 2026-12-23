@@ -1,0 +1,81 @@
+page "Memos"
+  main (scrolls)
+    header
+      heading "Memos" (level 1)
+      navigation "Views"
+        link "Board" (current, to board)
+        link "Archive" (to archive)
+        link "Trash" (to trash)
+      text field "Search memos" (does search)
+    list "Memos"
+      list item (does open-memo)
+        heading "Paint for the hall" (level 2)
+        text "Two coats of the pale green. The tin is in the garage, on the left shelf."
+        text "Home"
+        button "Unpin this memo" (pressed, does unpin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        heading "Packing for the lake" (level 2)
+        checkbox "Towels" (ticked, crossed out, does tick)
+        checkbox "Sun cream" (not ticked, does tick)
+        checkbox "Card game" (not ticked, does tick)
+        text "Travel"
+        button "Unpin this memo" (pressed, does unpin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        text "The library closes early on Fridays."
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        heading "Soup that worked" (level 2)
+        text "Red lentils, one onion, two carrots, cumin.
+Cook 25 minutes, then add lemon."
+        text "Recipes"
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        heading "Questions for the school meeting" (level 2)
+        checkbox "Who runs the garden club?" (not ticked, does tick)
+        checkbox "Is the spring trip still on?" (ticked, crossed out, does tick)
+        text "Family"
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        heading "Book ideas" (level 2)
+        text "A history of maps. Anything about lighthouses. Ask Sam what the tall green one on the shelf was called."
+        text "Reading"
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        text "Rose tea for Mary, or a small plant pot."
+        text "Family"
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        heading "Bike lock" (level 2)
+        text "Combination is written inside the shed door."
+        text "Home"
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        heading "Lake house Wi-Fi" (level 2)
+        text "The network is called Heron. Ask Sam for the password."
+        text "Travel"
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        heading "Names for the cat" (level 2)
+        text "Biscuit, Ferrous, Mister Pim, Olive. Everyone gets one veto."
+        text "Family"
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+      list item (does open-memo)
+        text "Say yes to the choir."
+        button "Pin this memo" (does pin)
+        button "More for this memo" (closed, does more)
+  form "Capture" (does save-memo)
+    text field "New memo"
+    button "Make it a checklist" (does add-steps)
+    button "Choose a color" (does set-color)
+    button "Add a label" (does set-label)
+    button "Save memo" (does save-memo)

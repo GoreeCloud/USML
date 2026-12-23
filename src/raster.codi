@@ -1,6 +1,6 @@
 // Paints a scene into pixels. Edges are smoothed by working out how much of each pixel a shape covers.
 use fonts
-use icondata
+use icons
 use path
 use scene
 use syntax
@@ -197,24 +197,10 @@ fn words(var m: Image, f: fonts.Fonts, o: scene.Op, k: Float) {
     }
 }
 struct Stroke { ax: Float, ay: Float, bx: Float, by: Float }
-// The lines of an icon, on its 24 by 24 grid.
-pub fn strokes(name: Text) -> List[List[Float]] {
-    var out: List[List[Float]] = []
-    for row in icondata.ICONS.split("\n") {
-        if not row.starts_with(name + ":") { continue }
-        for l in row.slice(name.len + 1, row.len).split(";") {
-            var line: List[Float] = []
-            var at = 0
-            while at < l.len { line.push(number(l, var at) / 100.0) }
-            out.push(line)
-        }
-    }
-    return out
-}
 fn icon(var m: Image, o: scene.Op, k: Float) {
     let s = o.w * k / 24.0
     var all: List[Stroke] = []
-    for l in strokes(o.text) {
+    for l in icons.strokes(o.text) {
         var i = 0
         while i + 3 < l.len { all.push(Stroke { ax: o.x * k + l[i] * s, ay: o.y * k + l[i + 1] * s, bx: o.x * k + l[i + 2] * s, by: o.y * k + l[i + 3] * s }); i += 2 }
     }
@@ -235,6 +221,61 @@ fn icon(var m: Image, o: scene.Op, k: Float) {
             }
             if near < (half + 1.0) * (half + 1.0) { blend(var m, j * m.w + i, o.color, less(1.0, more(0.0, half + 0.5 - sqrt(near)))) }
         }
+    }
+}
+// Frosted glass: what is already painted behind it, blurred and a little richer, under a thin veil of color.
+fn glass(var m: Image, o: scene.Op, k: Float) {
+    let x0 = clip(syntax.round(o.x * k), m.x0, m.x1)
+    let y0 = clip(syntax.round(o.y * k), m.y0, m.y1)
+    let x1 = clip(syntax.round((o.x + o.w) * k), m.x0, m.x1)
+    let y1 = clip(syntax.round((o.y + o.h) * k), m.y0, m.y1)
+    let w = x1 - x0
+    let h = y1 - y0
+    if w < 1 or h < 1 { return }
+    var r: List[Int] = [0; w * h]
+    var g: List[Int] = [0; w * h]
+    var b: List[Int] = [0; w * h]
+    for j in 0..h { for i in 0..w { let c = m.px[(y0 + j) * m.w + x0 + i]; r[j * w + i] = c >> 16; g[j * w + i] = (c >> 8) & 255; b[j * w + i] = c & 255 } }
+    // Three passes of a plain average come close to a true blur.
+    let reach = clip(syntax.round(o.width * k * 0.9), 1, 200)
+    for pass in 0..3 {
+        smooth(var r, w, h, reach)
+        smooth(var g, w, h, reach)
+        smooth(var b, w, h, reach)
+    }
+    let veil = to_float(o.color & 255) / 255.0
+    let ex0 = o.x * k
+    let ey0 = o.y * k
+    let radius = less(o.r * k, less(o.w, o.h) * k / 2.0)
+    for j in 0..h {
+        for i in 0..w {
+            let inside = less(1.0, 0.5 - outside(to_float(x0 + i) + 0.5, to_float(y0 + j) + 0.5, ex0, ey0, ex0 + o.w * k, ey0 + o.h * k, radius))
+            if inside <= 0.0 { continue }
+            let at = j * w + i
+            let grey = 0.2126 * to_float(r[at]) + 0.7152 * to_float(g[at]) + 0.0722 * to_float(b[at])
+            let tone = fn(v: Int, shift: Int) -> Int {
+                let rich = grey + (to_float(v) - grey) * 1.12
+                return clip(syntax.round(rich * (1.0 - veil) + to_float((o.color >> shift) & 255) * veil), 0, 255)
+            }
+            blend(var m, (y0 + j) * m.w + x0 + i, (tone(r[at], 24) << 24) + (tone(g[at], 16) << 16) + (tone(b[at], 8) << 8) + 255, inside)
+        }
+    }
+}
+// A running average along each row and then each column. The edge repeats beyond the edge.
+fn smooth(var v: List[Int], w: Int, h: Int, reach: Int) {
+    let n = 2 * reach + 1
+    var line: List[Int] = [0; if w > h { w } else { h }]
+    for j in 0..h {
+        var sum = 0
+        for i in -reach..reach + 1 { sum += v[j * w + clip(i, 0, w - 1)] }
+        for i in 0..w { line[i] = (sum + reach) / n; sum += v[j * w + clip(i + reach + 1, 0, w - 1)] - v[j * w + clip(i - reach, 0, w - 1)] }
+        for i in 0..w { v[j * w + i] = line[i] }
+    }
+    for i in 0..w {
+        var sum = 0
+        for j in -reach..reach + 1 { sum += v[clip(j, 0, h - 1) * w + i] }
+        for j in 0..h { line[j] = (sum + reach) / n; sum += v[clip(j + reach + 1, 0, h - 1) * w + i] - v[clip(j - reach, 0, h - 1) * w + i] }
+        for j in 0..h { v[j * w + i] = line[j] }
     }
 }
 // A filled outline, cut off at the edges of its picture. It is worked out in bands, so its size does not matter.
@@ -326,6 +367,7 @@ pub fn paint(s: scene.Scene, f: fonts.Fonts, k: Float) -> Image {
             Shadow => shadow(var m, o, k)
             Words => words(var m, f, o, k)
             Icon => icon(var m, o, k)
+            Glass => glass(var m, o, k)
             Shape => shape(var m, o, k)
         }
     }

@@ -6,17 +6,13 @@ USML is GoreeCloud's own language for interfaces and documents. It does the work
 
 > **Status: 0.4.0-dev.1, in development.** It reads USML, checks it, and draws real pages. It can't respond to clicks or typing yet, and the language will change without notice. Don't build a product on it.
 
-![A home server page with a dark banner, a list of services and storage meters, drawn by USML](docs/images/home-server.png)
+![Contacts: floating navigation on the left, a list of people, and one person shown large](docs/images/contacts.png)
 
-*Drawn by `usml render` from [one file](examples/home-server.usml), with no browser involved. The same file [on a phone, in the dark theme](docs/images/home-server-phone-dark.png), [a recipe](docs/images/recipe.png) and [a settings screen](docs/images/settings.png).*
+*A new design for GoreeCloud Contacts, drawn by `usml render` from [one file](examples/screens/contacts.usml), with no browser involved. The app does not look like this yet, and all data is invented.*
 
-![A task list with places on the left, tasks for today in the middle and the chosen task on the right](docs/images/tasks.png)
+![Memos: colored sheets on a board, with a bar of glass for the next thought](docs/images/memos.png)
 
-*A first design for GoreeCloud Tasks, which has no interface yet, from [one file](examples/screens/tasks.usml). Also [on a phone](docs/images/tasks-phone-dark.png) and [a first design for Vault](docs/images/vault.png).*
-
-![A directory of contacts with places on the left and people on the right](docs/images/contacts.png)
-
-*The real GoreeCloud Contacts screen, rebuilt from [one file](examples/screens/contacts.usml) with invented data. So are [Memos](docs/images/memos.png) and [Overview](docs/images/overview.png).*
+*New designs for [Memos](examples/screens/memos.usml), [Tasks](docs/images/tasks.png) and [Vault](docs/images/vault.png), and the same [on a phone](docs/images/phones.png). USML can also copy an app as it is today: see [Contacts](docs/images/contacts-today.png).*
 
 ```text
 usml 0.4
@@ -72,7 +68,7 @@ CODI=../codi/target/release/codi tests/run.sh
 | Path | Purpose |
 | --- | --- |
 | `src` | The compiler and engine, in Codi |
-| `examples` | Five files, one of them full of mistakes on purpose, and five GoreeCloud screens in `screens` |
+| `examples` | Five files, one of them full of mistakes on purpose, four new GoreeCloud designs in `screens`, and three copies of today's apps in `rebuilt` |
 | `web` | The WebAssembly build and a live workspace page |
 | `tests` | Test runner and random damage testing |
 | `tools` | Generators for the font, icon and token data |
@@ -87,4 +83,4 @@ Tested on Linux x86-64, and as WebAssembly in Node.js 22 and Chrome. Everything 
 
 ## License
 
-[Apache-2.0](LICENSE). The built-in fonts are Inter and Liberation Mono, both under the SIL Open Font License. See [third-party material](third_party/README.md).
+[Apache-2.0](LICENSE). The built-in fonts are Inter and Liberation Mono, both under the SIL Open Font License. Some icons are from Keyline, under the MIT license. See [third-party material](third_party/README.md).

@@ -8,7 +8,7 @@ use catalog
 use color
 use fonts
 use gcui
-use icondata
+use icons
 use syntax
 
 pub enum Size { Auto, Fill, Hug, Points(Float), Share(Float) }
@@ -22,7 +22,7 @@ pub struct Look {
     pub level: Int, pub label: Text, pub alt: Text, pub hint: Text, pub words: Text, pub value: Float
     pub icon: Text, pub on: Bool, pub disabled: Bool, pub decorative: Bool, pub action: Text, pub to: Text, pub lang: Text, pub name: Text, pub options: List[Text]
     pub low: Float, pub high: Float, pub current: Bool, pub count: Int, pub secret: Bool, pub scroll: Bool, pub names_row: Bool, pub sort: Text, pub announce: Bool, pub after_head: Bool
-    pub rows: Int, pub open: Bool, pub strike: Bool
+    pub rows: Int, pub open: Bool, pub strike: Bool, pub glass: Bool, pub scheme: Text
 }
 // Some words of one style on one line of a text. `kid` says which part of the text they came from.
 pub struct Piece { pub text: Text, pub x: Float, pub line: Int, pub w: Float, pub face: Int, pub ink: Int, pub kid: Int }
@@ -89,11 +89,12 @@ fn set_type(e: Env, var l: Look, name: Text) -> Bool {
     match name {
         "display" => { l.size = fluid(e, 44.0, 0.045, 70.0); l.face = 2; l.lead = 1.06 }
         "title" => { l.size = fluid(e, 28.0, 0.03, 36.0); l.face = 2; l.lead = 1.15 }
-        "section" => { l.size = 24.0; l.face = 1; l.lead = 1.25 }
-        "heading" => { l.size = 18.0; l.face = 1; l.lead = 1.35 }
+        "section" => { l.size = 24.0; l.face = 2; l.lead = 1.25 }
+        "heading" => { l.size = 18.0; l.face = 2; l.lead = 1.35 }
         "body" => { l.size = 16.0; l.face = 0; l.lead = 1.55 }
         "support" => { l.size = 14.0; l.face = 0; l.lead = 1.5 }
         "label" => { l.size = 13.0; l.face = 1; l.lead = 1.4 }
+        "overline" => { l.size = 12.0; l.face = 4; l.lead = 1.5 }
         _ => return false
     }
     return true
@@ -109,7 +110,7 @@ fn defaults(e: Env, el: build.El, behind: Int) -> Look {
         fill: 0, ink: -1, stroke: 0.0, stroke_color: 0, radius: 0.0, shadow: 0,
         size: 16.0, face: 0, lead: 1.55, lines: 0, level: 2, label: "", alt: "", hint: "", words: "", value: 0.0,
         icon: "", on: false, disabled: false, decorative: false, action: "", to: "", lang: "", name: "", options: [],
-        low: 0.0, high: 100.0, current: false, count: -1, secret: false, scroll: false, names_row: false, sort: "", announce: false, after_head: false, rows: 0, open: false, strike: false,
+        low: 0.0, high: 100.0, current: false, count: -1, secret: false, scroll: false, names_row: false, sort: "", announce: false, after_head: false, rows: 0, open: false, strike: false, glass: false, scheme: "",
     }
     let c = fn(n: Text) = color.named(e.file, n, e.dark)
     match el.kind {
@@ -196,8 +197,8 @@ fn one_of(var e: Env, p: syntax.Prop, names: List[Text]) -> Text {
 fn glyph(var e: Env, p: syntax.Prop) -> Text {
     let name = syntax.show(p.vals[0])
     if name == "none" { return "" }
-    if "\n{icondata.ICONS}".contains("\n{name}:") { return name }
-    let near = syntax.nearest(name, icondata.ICONS.split("\n").map(fn(l) = l.split(":")[0]))
+    if icons.has(name) { return name }
+    let near = syntax.nearest(name, icons.names())
     bad(var e, "icon", p.at, "GC UI has no icon named `{name}`", if near == "" { "`usml catalog` lists them all" } else { "did you mean `{near}`?" })
     return ""
 }
@@ -300,6 +301,7 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
             // A color that does not exist was reported; it should not cause more complaints further on.
             if c < 0 { return }
             l.fill = c
+            l.glass = false
             match v {
                 Word(w) => { if color.pair(w) != "" { l.ink = color.named(e.file, color.pair(w), e.dark) } else if l.fill & 255 == 255 { l.ink = color.ink_on(l.fill) } }
                 _ => { if l.fill & 255 == 255 { l.ink = color.ink_on(l.fill) } }
@@ -317,10 +319,30 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
                 _ => l.radius = length(var e, p, v)
             }
         }
+        "material" => {
+            if one_of(var e, p, ["surface", "lens"]) == "lens" {
+                l.glass = true
+                l.fill = color.named(e.file, "lens-fill", e.dark)
+                l.shadow = 2
+            } else {
+                l.fill = color.named(e.file, "surface", e.dark)
+                l.shadow = 1
+            }
+            l.ink = color.named(e.file, "text", e.dark)
+            l.stroke = 1.0
+            l.stroke_color = color.named(e.file, "outline-soft", e.dark)
+            if l.radius == 0.0 { l.radius = gcui.radius("lg") }
+        }
+        "appearance" => {
+            // `ready` has already changed to these colors.
+            l.scheme = one_of(var e, p, ["light", "dark"])
+            l.ink = color.named(e.file, "text", e.dark)
+            if l.fill == 0 { l.fill = color.named(e.file, "surface", e.dark) }
+        }
         "shadow" => l.shadow = count(var e, p, 0, 4)
         "size" => {
             match v {
-                Word(w) => { if set_type(e, var l, w) { return }; bad(var e, "value", p.at, "there is no text size named `{w}`", "use display, title, section, heading, body, support, label or points"); return }
+                Word(w) => { if set_type(e, var l, w) { return }; bad(var e, "value", p.at, "there is no text size named `{w}`", "use display, title, section, heading, body, support, label, overline or points"); return }
                 _ => {}
             }
             let n = length(var e, p, v)
@@ -329,9 +351,9 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
             if n < 11.0 { warn(var e, "small-text", p.at, "{syntax.number(n)} points is hard to read", "the smallest GC UI text is 13") }
             l.size = more(n, 1.0)
             l.lead = if n >= 28.0 { 1.12 } else if n >= 20.0 { 1.25 } else { 1.5 }
-            if n >= 28.0 and l.face == 1 { l.face = 2 }
+            if n >= 18.0 and l.face == 1 { l.face = 2 }
         }
-        "weight" => { let w = one_of(var e, p, ["regular", "semibold"]); l.face = if w == "regular" { 0 } else if l.size >= 28.0 { 2 } else { 1 } }
+        "weight" => { let w = one_of(var e, p, ["regular", "semibold"]); l.face = if w == "regular" { 0 } else if l.size >= 18.0 { 2 } else { 1 } }
         "lines" => l.lines = count(var e, p, 1, 99)
         "level" => {}
         "label" => l.label = words(var e, p)
@@ -369,7 +391,11 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
             if l.current {
                 l.fill = color.named(e.file, "accent-soft", e.dark)
                 l.ink = color.named(e.file, "on-accent-soft", e.dark)
-                if el.kind == "item" and l.radius == 0.0 { l.radius = gcui.radius("sm") }
+                if el.kind == "item" {
+                    if l.radius == 0.0 { l.radius = gcui.radius("sm") }
+                    l.stroke = 1.0
+                    l.stroke_color = color.named(e.file, "accent", e.dark)
+                }
             }
         }
         "count" => l.count = count(var e, p, 0, 99999)
@@ -407,7 +433,10 @@ fn apply(var e: Env, el: build.El, var l: Look, p: syntax.Prop, behind: Int) {
 fn ready(var e: Env, n: syntax.Node, offered: Float, behind: Int) -> Ready {
     var el = build.settle(n, build.Room { width: offered, page: e.page_w, dark: e.dark }, plain_points)
     // A heading's level sets its size, so it has to be known before `size` can change it.
+    let was = e.dark
+    for p in el.props { if p.name == "appearance" and p.vals.len > 0 { e.dark = syntax.show(p.vals[0]) == "dark" } }
     var l = look_of(var e, el, behind)
+    e.dark = was
     if el.kind == "heading" {
         var level = 2
         var sized = false
@@ -418,11 +447,11 @@ fn ready(var e: Env, n: syntax.Node, offered: Float, behind: Int) -> Ready {
             if p.name == "weight" { weighted = true }
         }
         let face = l.face
-        if not sized { set_type(e, var l, match level { 1 => "title", 2 => "section", _ => "heading" }) } else if l.face == 0 and not weighted { l.face = if l.size >= 28.0 { 2 } else { 1 } }
-        if weighted { l.face = if face == 0 { 0 } else if l.size >= 28.0 { 2 } else { 1 } }
+        if not sized { set_type(e, var l, match level { 1 => "title", 2 => "section", _ => "heading" }) } else if l.face == 0 and not weighted { l.face = if l.size >= 18.0 { 2 } else { 1 } }
+        if weighted { l.face = if face == 0 { 0 } else if l.size >= 18.0 { 2 } else { 1 } }
         l.level = level
     }
-    if el.kind == "text" and l.face == 0 and l.size >= 28.0 and not el.props.any(fn(p) = p.name == "weight") { for p in el.props { if p.name == "size" and p.vals.len > 0 { match p.vals[0] { Word(w) => l.face = 2, _ => {} } } } }
+    if el.kind == "text" and l.face == 0 and l.size >= 18.0 and not el.props.any(fn(p) = p.name == "weight") { for p in el.props { if p.name == "size" and p.vals.len > 0 { match p.vals[0] { Word(w) => l.face = 2, _ => {} } } } }
     if el.kind == "meter" { l.size = 14.0 }
     if el.kind == "fold" and el.kids.len > 0 and el.text != "" {
         // The button says which way it is, and what is closed takes no part in anything.
@@ -453,6 +482,13 @@ fn clamp_w(l: Look, w: Float) -> Float = more(l.min_w, if l.max_w >= 0.0 { less(
 fn clamp_h(l: Look, h: Float) -> Float = more(l.min_h, if l.max_h >= 0.0 { less(h, l.max_h) } else { h })
 // The width of the content when nothing makes it break, or (`tight`) the narrowest it can go without breaking a word.
 fn wish(var e: Env, r: Ready, room: Float, tight: Bool) -> Float {
+    let was = e.dark
+    if r.look.scheme != "" { e.dark = r.look.scheme == "dark" }
+    let w = wanted(var e, r, room, tight)
+    e.dark = was
+    return w
+}
+fn wanted(var e: Env, r: Ready, room: Float, tight: Bool) -> Float {
     let l = r.look
     e.work += 1
     if e.work > MOST { return 0.0 }
@@ -551,9 +587,17 @@ fn down(l: Look, parent: Look, room: Float, h: Float, usual: Text) -> Float {
 }
 fn none_at_top() -> syntax.At = syntax.At { line: 1, col: 1, len: 1 }
 fn lay(var e: Env, r: Ready, w: Float, h: Float, ink: Int, under: Int) -> Box {
+    let was = e.dark
+    if r.look.scheme != "" { e.dark = r.look.scheme == "dark" }
+    let b = laid(var e, r, w, h, ink, under)
+    e.dark = was
+    return b
+}
+fn laid(var e: Env, r: Ready, w: Float, h: Float, ink: Int, under: Int) -> Box {
     let l = r.look
     let mine = if l.ink >= 0 { l.ink } else { ink }
-    let behind = if l.fill & 255 == 0 { under } else { color.over(l.fill, under) }
+    // Behind glass there can be anything, so its text is judged against the solid color GC UI gives for it.
+    let behind = if l.glass { color.named(e.file, "lens-solid", e.dark) } else if l.fill & 255 == 0 { under } else { color.over(l.fill, under) }
     var b = Box { el: r.el, look: l, x: 0.0, y: 0.0, w: w, h: 0.0, ink: mine, behind: behind, around: ink, under: under, lines: [], pieces: [], kids: [], offered: r.offered, full: 0.0 }
     e.work += 1
     if e.work > MOST { bad(var e, "size", none_at_top(), "this page takes too long to lay out", "nest fewer grids and `height: fill` parts inside each other"); return b }
@@ -641,7 +685,7 @@ fn runs(var e: Env, r: Ready, room: Float, ink: Int) -> List[Piece] {
         let k = ready(var e, r.el.kids[i], room, 0)
         var heavy = k.look.face > 0 or l.face > 0
         for p in k.el.props { if p.name == "weight" { heavy = k.look.face > 0 } }
-        let face = if k.look.face == 3 or (l.face == 3 and k.el.kind == "words") { 3 } else if not heavy { 0 } else if l.size >= 28.0 { 2 } else { 1 }
+        let face = if k.look.face == 3 or (l.face == 3 and k.el.kind == "words") { 3 } else if not heavy { 0 } else if l.size >= 18.0 { 2 } else { 1 }
         out.push(Piece { text: k.el.text, x: 0.0, line: 0, w: e.fonts.width(k.el.text, face, l.size), face: face, ink: if k.look.ink >= 0 { k.look.ink } else { ink }, kid: i })
     }
     return out
@@ -900,8 +944,11 @@ fn column(var e: Env, var b: Box, kids: List[Ready], inner: Float, room: Float) 
     b.kids = out
     return used
 }
-fn row(var e: Env, var b: Box, kids: List[Ready], inner: Float, room: Float) -> Float {
+fn row(var e: Env, var b: Box, all: List[Ready], inner: Float, room: Float) -> Float {
     let l = b.look
+    // A divider between parts that stand side by side goes from top to bottom.
+    var kids = all
+    for i in 0..kids.len { if kids[i].el.kind == "divider" and not kids[i].el.props.any(fn(p) = p.name == "width" or p.name == "height") { kids[i].look.w = Size.Points(1.0); kids[i].look.h = Size.Fill } }
     // With `wrap`, each line is filled before the next one starts.
     var lines: List[List[Ready]] = []
     if l.wrap {

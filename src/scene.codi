@@ -3,12 +3,13 @@ use build
 use color
 use fonts
 use gcui
+use icons
 use layout
 use syntax
 
-pub enum Paint { Panel, Ring, Shadow, Words, Icon, Shape }
+pub enum Paint { Panel, Ring, Shadow, Words, Icon, Shape, Glass }
 // One thing to paint, in points from the top left of the page. For Words, `y` is the baseline and `r` the text size. For Shape, `text` is
-// an outline and `r` how many points one of its steps is.
+// an outline and `r` how many points one of its steps is. For Glass, `width` is the blur.
 pub struct Op {
     pub kind: Paint, pub x: Float, pub y: Float, pub w: Float, pub h: Float, pub r: Float, pub color: Int, pub width: Float, pub text: Text, pub face: Int, pub node: Int, pub clip: Int
 }
@@ -44,7 +45,18 @@ fn words(var e: layout.Env, var w: Walk, b: layout.Box, t: Text, x: Float, top: 
     if ratio < least { syntax.note(var e.issues, "error", "contrast", b.el.at, "this text has a contrast of {syntax.number(ratio)} to 1 in the {if e.dark { "dark" } else { "light" }} theme, and needs {syntax.number(least)}", "{syntax.hex(c)} on {syntax.hex(under)}. Leave out `color` and the matching ink is used") }
 }
 fn icon(var e: layout.Env, var w: Walk, b: layout.Box, name: Text, x: Float, y: Float, size: Float, c: Int) {
-    w.ops.push(Op { kind: Paint.Icon, x: x, y: y, w: size, h: size, r: size, color: c, width: size * 0.075, text: name, face: 0, node: b.el.id, clip: w.clip })
+    w.ops.push(Op { kind: Paint.Icon, x: x, y: y, w: size, h: size, r: size, color: c, width: size * (if icons.is_keyline(name) { 2.0 } else { 1.8 }) / 24.0, text: name, face: 0, node: b.el.id, clip: w.clip })
+}
+// The inside of an icon's first closed line.
+fn filled(var w: Walk, b: layout.Box, name: Text, x: Float, y: Float, size: Float) {
+    let lines = icons.strokes(name)
+    if lines.len == 0 or lines[0].len < 6 { return }
+    let l = lines[0]
+    if l[0] != l[l.len - 2] or l[1] != l[l.len - 1] { return }
+    var d = ""
+    var i = 0
+    while i + 1 < l.len { d += "{if i == 0 { "M" } else { "L" }}{syntax.number(l[i])} {syntax.number(l[i + 1])}"; i += 2 }
+    w.ops.push(Op { kind: Paint.Shape, x: x, y: y, w: size, h: size, r: size / 24.0, color: b.ink, width: 0.0, text: d + "Z", face: 0, node: b.el.id, clip: w.clip })
 }
 fn role(kind: Text, label: Text) -> Text = match kind {
     "nav" => "navigation"
@@ -128,6 +140,12 @@ fn state(b: layout.Box) -> Text {
     return out.join(", ")
 }
 fn visit(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float) {
+    let was = e.dark
+    if b.look.scheme != "" { e.dark = b.look.scheme == "dark" }
+    show(var e, var w, b, left, top)
+    e.dark = was
+}
+fn show(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float) {
     let l = b.look
     let x = left + b.x
     let y = top + b.y
@@ -152,7 +170,9 @@ fn visit(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float)
         "meter" => meter(var e, var w, b, x, y)
         "icon" => icon(var e, var w, b, l.name, x, y, less(b.w, b.h), b.ink)
         _ => {
-            op(var w, b, Paint.Panel, x, y, b.w, b.h, l.radius, l.fill)
+            if l.glass { w.ops.push(Op { kind: Paint.Glass, x: x, y: y, w: b.w, h: b.h, r: l.radius, color: l.fill, width: 20.0, text: "", face: 0, node: b.el.id, clip: w.clip }) } else { op(var w, b, Paint.Panel, x, y, b.w, b.h, l.radius, l.fill) }
+            // A thin light edge on the main buttons, as GC UI has.
+            if b.el.kind == "button" and l.stroke == 0.0 and l.fill == color.named(e.file, "accent", e.dark) { ring(var w, b, x, y, b.w, b.h, l.radius, 1.0, 4294967295 - 215) }
             if l.stroke > 0.0 { ring(var w, b, x, y, b.w, b.h, l.radius, l.stroke, l.stroke_color) }
             if b.el.kind == "image" { image(var e, var w, b, x, y) }
             if b.pieces.len > 0 { pieces(var e, var w, b, x, y) } else { text_in(var e, var w, b, x, y) }
@@ -248,6 +268,7 @@ fn choice(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
 fn more(a: Float, b: Float) -> Float = if a > b { a } else { b }
 fn less(a: Float, b: Float) -> Float = if a < b { a } else { b }
 fn ring(var w: Walk, b: layout.Box, x: Float, y: Float, wide: Float, high: Float, r: Float, width: Float, c: Int) {
+    if width <= 0.0 { return }
     w.ops.push(Op { kind: Paint.Ring, x: x, y: y, w: wide, h: high, r: r, color: c, width: width, text: "", face: 0, node: b.el.id, clip: w.clip })
 }
 fn text_in(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
@@ -272,6 +293,8 @@ fn text_in(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
             if first { icon(var e, var w, b, l.icon, tx, at + (line - l.size * 1.25) / 2.0, l.size * 1.25, b.ink) }
             tx += mark
         } else if mark > 0.0 {
+            // A button that is pressed in has a filled icon, so color is not the only sign.
+            if k == "button" and l.on { filled(var w, b, l.icon, tx, at + (line - l.size * 1.25) / 2.0, l.size * 1.25) }
             icon(var e, var w, b, l.icon, tx, at + (line - l.size * 1.25) / 2.0, l.size * 1.25, b.ink)
             tx += mark
         }

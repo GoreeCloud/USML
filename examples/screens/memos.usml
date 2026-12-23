@@ -1,154 +1,144 @@
 usml 0.4
 
-// GoreeCloud Memos, as its web app looks in GoreeCloud/memos at 9369959. All data is invented.
+// A new design for GoreeCloud Memos in GoreeCloud UI. The app does not look like this yet. All data is invented.
+// Writing something down is always one touch away, in a bar of glass over the board. Each memo is a sheet of its own
+// color, because memos are separate things that people move, color and throw away.
 
 theme {
   accent: iris
-  moss: #dfeee0 | #263f35
-  sky: #dfeafa | #263d56
-  sand: #f9edce | #483d27
-  violet: #e9e2fa | #3e3157
-  rose: #f8e1e9 | #4e3240
+  moss: #d3ebcb | #27452a
+  sky: #cfe3fb | #1f3f61
+  sand: #fbe5ae | #55410f
+  violet: #e2d7fb | #45336f
+  rose: #fbd5df | #642b41
+  paper: #ffffff | #262626
 }
 
-data memos(id: number, pinned: yesno, title: text, body: text, labels: text, tint: color) {
-  1 yes "Paint colors for the hall"        "Two coats of the pale green. The tin is in the garage, on the left shelf."                               "#home"           moss
-  2 yes "Packing for the lake"             ""                                                                                                        "#travel #family" sky
-  3 no  "Soup that worked"                 "Red lentils, one onion, two carrots, cumin.\nCook 25 minutes, then add lemon."                           "#recipes"        sand
-  4 no  "Questions for the school meeting" ""                                                                                                        "#family"         surface
-  5 no  "Untitled memo"                    "The library closes early on Fridays."                                                                    ""                surface
-  6 no  "Book ideas"                       "A history of maps. Anything about lighthouses. Ask Sam what the tall green one on the shelf was called." "#reading"        violet
-  7 no  "Gift for Mary"                    "Rose tea, or a small plant pot."                                                                         "#family"         rose
+// `size` is how large the words are. A short thought can be loud.
+data memos(id: number, pinned: yesno, title: text, body: text, size: word, label: text, tint: color) {
+  1  yes "Paint for the hall"               "Two coats of the pale green. The tin is in the garage, on the left shelf."                               body    "Home"    moss
+  2  yes "Packing for the lake"             ""                                                                                                        body    "Travel"  sky
+  3  no  ""                                 "The library closes early on Fridays."                                                                    section ""        paper
+  4  no  "Soup that worked"                 "Red lentils, one onion, two carrots, cumin.\nCook 25 minutes, then add lemon."                           body    "Recipes" sand
+  5  no  "Questions for the school meeting" ""                                                                                                        body    "Family"  paper
+  6  no  "Book ideas"                       "A history of maps. Anything about lighthouses. Ask Sam what the tall green one on the shelf was called." body    "Reading" violet
+  7  no  ""                                 "Rose tea for Mary, or a small plant pot."                                                                heading "Family"  rose
+  8  no  "Bike lock"                        "Combination is written inside the shed door."                                                            body    "Home"    paper
+  9  no  "Lake house Wi-Fi"                 "The network is called Heron. Ask Sam for the password."                                                  body    "Travel"  moss
+  10 no  "Names for the cat"                "Biscuit, Ferrous, Mister Pim, Olive. Everyone gets one veto."                                            body    "Family"  sand
+  11 no  ""                                 "Say yes to the choir."                                                                                   section ""        sky
 }
 
-// Each checklist item says which memo it belongs to.
+// Each step says which memo it belongs to.
 data steps(memo: number, name: text, done: yesno = no) {
   2 "Towels"                       yes
   2 "Sun cream"
   2 "Card game"
-  4 "Who runs the garden club?"
-  4 "Is the spring trip still on?" yes
+  5 "Who runs the garden club?"
+  5 "Is the spring trip still on?" yes
 }
 
-style quiet { size: support }
-style plain { fill: surface; stroke: 1 outline-soft; radius: sm; weight: regular; pad: 0 3u }
-style small { size: label }
-
-component Memo(id: number, pinned: yesno, title: text, body: text, labels: text, tint: color) {
+component Sheet(id: number, pinned: yesno, title: text, body: text, size: word, label: text, tint: color) {
   item {
     flow: column
+    action: open-memo
     fill: {tint}
-    stroke: 1 outline-soft
-    radius: md
-    pad: 4u
+    radius: lg
+    pad: 5u 5u 2u 5u
     gap: 2u
-    row {
-      gap: 2u
-      align: top
-      heading "{title}" { level: 3; size: body; weight: semibold; width: fill; pad: 10 0 }
-      when pinned { button small plain "Unpin" { label: "Unpin: {title}"; on: yes; stroke: 1 accent; weight: semibold; action: unpin } } else { button small plain "Pin" { label: "Pin: {title}"; on: no; action: pin } }
-    }
-    when body { text "{body}" }
+    when title { heading "{title}" { level: 2; size: heading } }
+    when body { text "{body}" { size: {size} } }
     column {
       each s in steps when s.memo == {id} { checkbox "{s.name}" { on: {s.done}; strike: {s.done}; action: tick } }
     }
-    when labels { text quiet "{labels}" }
     row {
-      gap: 2u
-      wrap: yes
-      button small plain "Edit" { label: "Edit: {title}"; action: edit }
-      button small plain "Archive" { label: "Archive: {title}"; action: archive }
-      button small plain "Trash" { label: "Trash: {title}"; action: trash }
+      gap: 0
+      when label { text "{label}" { size: label; icon: tag; width: fill } } else {space}
+      when pinned { button "" { label: "Unpin this memo"; icon: pin; on: yes; fill: #ffffff66; color: text; action: unpin } } else { button "" { label: "Pin this memo"; icon: pin; look: quiet; action: pin } }
+      button "" { label: "More for this memo"; icon: more; look: quiet; open: no; action: more }
     }
   }
 }
 
-page "GoreeCloud Memos" {
+component Board {
+  list {
+    label: "Memos"
+    flow: board
+    columns: fit 250
+    gap: 4u
+    when page-width < compact { gap: 3u }
+    each m in memos { Sheet(id: {m.id}, pinned: {m.pinned}, title: {m.title}, body: {m.body}, size: {m.size}, label: {m.label}, tint: {m.tint}) }
+  }
+}
+
+component Views {
+  nav {
+    label: "Views"
+    material: surface
+    radius: full
+    pad: 1u
+    gap: 0
+    width: hug
+    destination "Board" { icon: grid-masonry; to: "board"; current: yes; when page-width < 400 { icon: none } }
+    destination "Archive" { icon: archive; to: "archive"; when page-width < 400 { icon: none } }
+    destination "Trash" { icon: trash; to: "trash"; when page-width < 400 { icon: none } }
+  }
+}
+
+page "Memos" {
   lang: "en"
+  height: fill
 
-  column {
-    max-width: 1400
-    place: center
-    pad: 5u
-    gap: 5u
-    when page-width <= 480 { pad: 3u }
-
-    header {
-      gap: 3u
-      row {
-        gap: 3u
-        when page-width <= 480 { flow: column }
-        column {
-          width: fill
-          heading "GoreeCloud Memos" { level: 1; size: 22 }
-          text quiet "Capture everything. Remember effortlessly."
-        }
-        button plain "Export JSON" { action: export }
-      }
-      text quiet "Local development preview — synthetic notes only." { announce: yes }
-    }
+  stack {
+    height: fill
 
     main {
-      gap: 5u
+      height: fill
+      scroll: yes
+      pad: 6u 8u 128 8u
+      gap: 6u
+      when page-width < compact { pad: 5u 4u 128 4u; gap: 4u }
 
+      header {
+        flow: row
+        gap: 4u
+        when page-width < 860 { flow: column; gap: 3u }
+        heading "Memos" { level: 1; size: title; width: fill }
+        Views
+        when page-width >= 860 {
+          row {
+            width: fill
+            align: end
+            field "" { label: "Search memos"; icon: search; hint: "Search"; radius: full; stroke: 1 outline-soft; max-width: 280; action: search }
+          }
+        } else {
+          field "" { label: "Search memos"; icon: search; hint: "Search"; radius: full; stroke: 1 outline-soft; action: search }
+        }
+      }
+
+      Board
+    }
+
+    column {
+      place: center bottom
+      max-width: 680
+      pad: 0 4u 5u 4u
       form {
+        label: "Capture"
         action: save-memo
-        max-width: 760
-        place: center
-        gap: 3u
-        heading "Quick capture" { size: body; weight: semibold }
-        field "Title"
-        field "Memo" { rows: 3; hint: "Capture a thought…" }
-        row {
-          gap: 3u
-          wrap: yes
-          align: bottom
-          button plain "Add checklist item" { action: add-step }
-          field "Labels (comma-separated)" { max-width: 240; min-width: 180 }
-          select "Color" { options: "neutral" "iris" "moss" "sand" "sky" "rose"; value: "neutral"; action: set-color; max-width: 130 }
-          button plain "Save memo" { action: save-memo }
+        flow: row
+        material: lens
+        radius: full
+        pad: 2u
+        gap: 1u
+        width: fill
+        field "" { label: "New memo"; hint: "Capture a thought…"; radius: full; stroke: 0; fill: #ffffff00; width: fill }
+        when page-width >= compact {
+          button "" { label: "Make it a checklist"; icon: list-checks; look: quiet; action: add-steps }
+          button "" { label: "Choose a color"; icon: palette; look: quiet; action: set-color }
+          button "" { label: "Add a label"; icon: tag; look: quiet; action: set-label }
         }
-        divider
-      }
-
-      nav {
-        label: "Memo views"
-        destination "Home" { to: "home"; current: yes; radius: sm; stroke: 1 accent }
-        destination "Archive" { to: "archive"; radius: sm; fill: surface; stroke: 1 outline-soft }
-        destination "Trash" { to: "trash"; radius: sm; fill: surface; stroke: 1 outline-soft }
-      }
-
-      row {
-        gap: 3u
-        align: bottom
-        when page-width <= 480 { flow: column }
-        field "Search" { icon: search; max-width: 240; action: search; when page-width <= 480 { max-width: 2000 } }
-        select "Label" { options: "All labels" "family" "home" "reading" "recipes" "travel"; value: "All labels"; action: choose-label; max-width: 150; when page-width <= 480 { max-width: 2000 } }
-      }
-
-      fold "Pinned memos (2)" {
-        open: yes
-        list {
-          label: "Pinned memos"
-          flow: board
-          columns: fit 230
-          gap: 14
-          each m in memos when m.pinned { Memo(id: {m.id}, pinned: {m.pinned}, title: {m.title}, body: {m.body}, labels: {m.labels}, tint: {m.tint}) }
-        }
-      }
-
-      section {
-        label: "All memos"
-        gap: 3u
-        heading "All memos" { size: body; weight: semibold }
-        list {
-          label: "All memos"
-          flow: board
-          columns: fit 230
-          gap: 14
-          each m in memos when not m.pinned { Memo(id: {m.id}, pinned: {m.pinned}, title: {m.title}, body: {m.body}, labels: {m.labels}, tint: {m.tint}) }
-          else { text "No matching memos." }
-        }
+        button "" { label: "Save memo"; icon: send; action: save-memo }
       }
     }
   }

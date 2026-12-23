@@ -17,7 +17,7 @@ Phases end when a gate passes, not on a date. Phases 2 and 3 are the hard ones: 
 
 ## Next actions
 
-1. Finish phase 2's gate: I look at Contacts and Memos below and say whether I prefer them.
+1. Finish phase 2's gate: I look at the new designs below and say what to change.
 2. Remove both Codi workarounds once [issue 9](https://github.com/GoreeCloud/codi/issues/9) and [issue 10](https://github.com/GoreeCloud/codi/issues/10) are fixed.
 3. Design translations, right-to-left layout and photos.
 4. Decide text shaping. The recommendation is to use HarfBuzz, a proven library, through Codi's planned C interface, and not to write our own.
@@ -29,11 +29,24 @@ Phase 1's gate passed on December 22, 2026: every check passed locally and in ho
 
 | Screen | Rebuilt from | In USML | Do I prefer it? |
 | --- | --- | --- | --- |
-| Overview | `GoreeCloud/overview` `27754d0` | `examples/screens/overview.usml` | Yes, December 22, 2026 |
-| Contacts: directory, sign in, edit | `GoreeCloud/contacts` `c896866` | `examples/screens/contacts.usml` | Not decided yet |
-| Memos | `GoreeCloud/memos` `9369959` | `examples/screens/memos.usml` | Not decided yet |
+| Overview | `GoreeCloud/overview` `27754d0` | `examples/rebuilt/overview.usml` | Yes, December 22, 2026 |
+| Contacts: directory, sign in, edit | `GoreeCloud/contacts` `c896866` | `examples/rebuilt/contacts.usml` | Not decided yet |
+| Memos | `GoreeCloud/memos` `9369959` | `examples/rebuilt/memos.usml` | Not decided yet |
 
-Tasks and Vault are first designs, because neither has an interface yet. They don't count.
+These three copy the apps as they look today, to show that USML can. They are not how the apps should look: I asked for interfaces that look much better and more like GoreeCloud UI. The new designs are below.
+
+## New designs in GC UI
+
+| App | What the screen is about | File |
+| --- | --- | --- |
+| Contacts | One person at a time, large, beside a list you can run a thumb down | `examples/screens/contacts.usml` |
+| Memos | A board of colored sheets, with a bar of glass that is always ready for the next thought | `examples/screens/memos.usml` |
+| Tasks | The day, running down the page: when on the left, what on the right | `examples/screens/tasks.usml` |
+| Vault | Calm records on a light page, and a dark, guarded part where Vault itself speaks | `examples/screens/vault.usml` |
+
+They follow GC UI's written rules: no boxed cards, floating navigation, glass only on what floats, flat lists with thin rules, 44-point targets, and a color of its own for each app. The sheets in Memos are the exception GC UI allows, because each one is a separate thing that people move, color and throw away. The apps don't look like this yet, and I have not accepted these designs. The mark in Contacts is the official one. Tasks, Vault and Memos have no official icon in these screens.
+
+## How the copies compare
 
 Each screen was compared with the running app, using the same invented data. The bundled React was 19.2.8, not the exact version each app pins, because packages could not be downloaded.
 
@@ -43,7 +56,7 @@ Each screen was compared with the running app, using the same invented data. The
 - **Colors:** Contacts uses an older copy of GC UI with bluer grays. Memos does not use GC UI yet. USML uses the current GC UI for both.
 - **Not carried over:** the wide letter spacing of small capital titles in Contacts, its side panel that stays in view while scrolling, and what a browser needs to offer saved user names. The last two belong to phase 3.
 
-What these screens showed that GC UI does not have yet: icons for an inbox, a star, a heart, a key and copying.
+An earlier version of this page said GC UI has no icons for an inbox, a star, a heart, a key and copying. That was wrong. Its own 42 don't include them, but the Keyline set it ships does, and USML now uses that.
 
 ## What stays true along the way
 

@@ -1,0 +1,60 @@
+page "Vault"
+  navigation "Places"
+    text "Vault"
+    link "Passwords" (current, 9, to passwords)
+    link "Passkeys" (3, to passkeys)
+    link "Codes" (4, to mfa)
+    text "CHAMBERS"
+    link "Personal" (to chambers/personal)
+    link "Household" (to chambers/household)
+    link "Settings" (to settings)
+    button "Lock now" (does lock)
+  heading "Passwords" (level 1)
+  text "Offline, on this device only" (read out when it changes)
+  button "New password" (does new-record)
+  text field "Search passwords" (does search)
+  list "Passwords"
+    list item (does open-record)
+      text "Example Bank"
+      text "ada@example.com"
+    list item (current, does open-record)
+      text "Example Mail"
+      text "ada@example.com"
+    list item (does open-record)
+      text "Garden forum"
+      text "ada-l"
+      text "Used twice"
+    list item (does open-record)
+      text "Home router"
+      text "admin"
+    list item (does open-record)
+      text "Library card"
+      text "2041 5588"
+    list item (does open-record)
+      text "Rail tickets"
+      text "ada@example.com"
+    list item (does open-record)
+      text "School portal"
+      text "lovelace-family"
+      text "Used twice"
+    list item (does open-record)
+      text "Seed shop"
+      text "ada@example.com"
+    list item (does open-record)
+      text "Sample streaming"
+      text "house@example.com"
+  main
+    button "Edit" (does edit)
+    button "Earlier versions" (does show-history)
+    button "More" (closed, does more)
+    heading "Example Mail" (level 2)
+    text "Personal chamber · changed 41 days ago"
+    text field "User name" ("ada@example.com")
+    button "Copy the user name" (does copy-user)
+    text field "Password" (secret, hidden)
+    button "Copy the password" (does copy-password)
+    text "492 031"
+    text "One-time code, good for 18 more seconds"
+    button "Copy the one-time code" (does copy-code)
+    text "Strong, and used nowhere else"
+    text "Checked on this device against your open chambers."
