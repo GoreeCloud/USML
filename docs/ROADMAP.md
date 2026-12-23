@@ -1,13 +1,13 @@
 # Roadmap
 
-Internal document revision: rev.3. External document version: 0.3.0. Last edited: 2026-12-23T01:48:13+00:00.
+Internal document revision: rev.4. External document version: 0.4.0. Last edited: 2026-12-23T03:05:37+00:00.
 
 Phases end when a gate passes, not on a date. Phases 2 and 3 are the hard ones: input, text editing and accessibility are most of what a browser engine does well.
 
 | Phase | What gets built | Gate |
 | --- | --- | --- |
 | 1. Foundation | Language 0.1, checker, layout, rasterizer, command, web build | All checks pass locally and in hosted CI, and native and web pixels are identical |
-| 2. A language for real screens (current) | Built: repeating over data, live data, tables, choices, styled words inside text, balanced lines, Every Width, a formatter, and in 0.3 select, checkbox, slider, navigation, scrolling parts, secret fields and sortable tables. Still to build: packaged pictures, translations, right-to-left layout | Three existing GoreeCloud screens are described in USML with no workaround, and their owner prefers them |
+| 2. A language for real screens (current) | Built: repeating over data, live data, tables, choices, styled words inside text, balanced lines, Every Width, a formatter, and in 0.3 select, checkbox, slider, navigation, scrolling parts, secret fields and sortable tables, and in 0.4 pictures, boards, groups, folds and file pickers. Still to build: photos, translations, right-to-left layout | Three existing GoreeCloud screens are described in USML with no workaround, and their owner prefers them |
 | 3. Interaction | State, bindings, Codi actions, focus, keyboard, text entry, scrolling, motion with reduced-motion support | A form is completed on Linux with only a keyboard, and again with only a screen reader |
 | 4. Native window on Linux | Windowing, GPU drawing, system fonts, full text shaping, accessibility through the platform's own interface | One non-critical app runs for 30 days beside the version it would replace |
 | 5. Codi IDE | Language server, live page, visual editing, checks across widths and themes, Codi beside USML | USML and Codi are developed in it every day for a month |
@@ -17,24 +17,33 @@ Phases end when a gate passes, not on a date. Phases 2 and 3 are the hard ones: 
 
 ## Next actions
 
-1. Open and merge the pull request, and require the `test` check on `main`. Phase 1's gate needs hosted checks, which have not run.
-2. Remove both Codi workarounds once Codi supports what they stand in for.
-3. Finish phase 2's gate. One of the three existing screens is done; see below. Contacts and Memos also have real interfaces, and I recommend them for the other two.
-4. Design packaged pictures, translations and right-to-left layout.
-5. Decide text shaping. The recommendation is to use HarfBuzz, a proven library, through Codi's planned C interface, and not to write our own.
-6. Measure layout and drawing on a low-end phone before adding a GPU backend.
+1. Finish phase 2's gate: I look at Contacts and Memos below and say whether I prefer them.
+2. Remove both Codi workarounds once [issue 9](https://github.com/GoreeCloud/codi/issues/9) and [issue 10](https://github.com/GoreeCloud/codi/issues/10) are fixed.
+3. Design translations, right-to-left layout and photos.
+4. Decide text shaping. The recommendation is to use HarfBuzz, a proven library, through Codi's planned C interface, and not to write our own.
+5. Measure layout and drawing on a low-end phone before adding a GPU backend.
+
+Phase 1's gate passed on December 22, 2026: every check passed locally and in hosted CI.
 
 ## Phase 2's gate, screen by screen
 
-| Screen | Is there an interface today? | In USML | Counts toward the gate |
+| Screen | Rebuilt from | In USML | Do I prefer it? |
 | --- | --- | --- | --- |
-| Overview | Yes, at `GoreeCloud/overview` `27754d0` | `examples/screens/overview.usml` | Yes, once I have looked at it and prefer it |
-| Tasks | No. The repository holds backend code and a written plan | A first design, `examples/screens/tasks.usml` | No |
-| Vault | No, the same | First designs, `examples/screens/vault.usml` | No |
+| Overview | `GoreeCloud/overview` `27754d0` | `examples/screens/overview.usml` | Yes, December 22, 2026 |
+| Contacts: directory, sign in, edit | `GoreeCloud/contacts` `c896866` | `examples/screens/contacts.usml` | Not decided yet |
+| Memos | `GoreeCloud/memos` `9369959` | `examples/screens/memos.usml` | Not decided yet |
 
-How Overview compares, with the same sample data: every text on the real page is there, except the "Skip to content" link and the four closed choices in its list. At 1200 points the page is 1,907 points tall and the real one 1,949. At 390 they are 2,880 and 2,845. USML uses GC UI icons where Overview uses the characters `!`, `?`, `×` and `✓`.
+Tasks and Vault are first designs, because neither has an interface yet. They don't count.
 
-What the three screens showed that GC UI does not have yet: icons for an inbox, a star, a heart, a key and copying. The designs use the nearest icon.
+Each screen was compared with the running app, using the same invented data. The bundled React was 19.2.8, not the exact version each app pins, because packages could not be downloaded.
+
+- **Texts:** every text on the real pages is there, with these exceptions. Overview has no "Skip to content" link, and choices inside closed lists were not compared. In Contacts, the character ★ became a picture described as "Favorite". In Memos, ▾ became an open or closed state.
+- **Heights at 1200 and 390 points, real and USML:** Overview 1,949 and 1,907, 2,845 and 2,880. Contacts directory 1,232 and 1,192, 2,046 and 1,940. Contacts editor 2,686 and 2,887, 2,828 and 2,872. Memos 1,786 and 1,447, 2,438 and 2,624.
+- **On purpose:** everything that can be pressed is at least 44 points, so small buttons and checklists are larger. File pickers show an icon in place of the browser's own button. A group's title sits inside its frame, not on it. Memos puts each card in the shortest column, which fills the page better.
+- **Colors:** Contacts uses an older copy of GC UI with bluer grays. Memos does not use GC UI yet. USML uses the current GC UI for both.
+- **Not carried over:** the wide letter spacing of small capital titles in Contacts, its side panel that stays in view while scrolling, and what a browser needs to offer saved user names. The last two belong to phase 3.
+
+What these screens showed that GC UI does not have yet: icons for an inbox, a star, a heart, a key and copying.
 
 ## What stays true along the way
 

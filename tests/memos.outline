@@ -1,0 +1,85 @@
+page "GoreeCloud Memos"
+  header
+    heading "GoreeCloud Memos" (level 1)
+    text "Capture everything. Remember effortlessly."
+    button "Export JSON" (does export)
+    text "Local development preview — synthetic notes only." (read out when it changes)
+  main
+    form (does save-memo)
+      heading "Quick capture" (level 2)
+      text field "Title"
+      text field "Memo" (several lines)
+      button "Add checklist item" (does add-step)
+      text field "Labels (comma-separated)"
+      combo box "Color" ("neutral", does set-color)
+      button "Save memo" (does save-memo)
+    navigation "Memo views"
+      link "Home" (current, to home)
+      link "Archive" (to archive)
+      link "Trash" (to trash)
+    text field "Search" (does search)
+    combo box "Label" ("All labels", does choose-label)
+    button "Pinned memos (2)" (open, does fold)
+    list "Pinned memos"
+      list item
+        heading "Paint colors for the hall" (level 3)
+        button "Unpin: Paint colors for the hall" (pressed, does unpin)
+        text "Two coats of the pale green. The tin is in the garage, on the left shelf."
+        text "#home"
+        button "Edit: Paint colors for the hall" (does edit)
+        button "Archive: Paint colors for the hall" (does archive)
+        button "Trash: Paint colors for the hall" (does trash)
+      list item
+        heading "Packing for the lake" (level 3)
+        button "Unpin: Packing for the lake" (pressed, does unpin)
+        checkbox "Towels" (ticked, crossed out, does tick)
+        checkbox "Sun cream" (not ticked, does tick)
+        checkbox "Card game" (not ticked, does tick)
+        text "#travel #family"
+        button "Edit: Packing for the lake" (does edit)
+        button "Archive: Packing for the lake" (does archive)
+        button "Trash: Packing for the lake" (does trash)
+    region "All memos"
+      heading "All memos" (level 2)
+      list "All memos"
+        list item
+          heading "Soup that worked" (level 3)
+          button "Pin: Soup that worked" (not pressed, does pin)
+          text "Red lentils, one onion, two carrots, cumin.
+Cook 25 minutes, then add lemon."
+          text "#recipes"
+          button "Edit: Soup that worked" (does edit)
+          button "Archive: Soup that worked" (does archive)
+          button "Trash: Soup that worked" (does trash)
+        list item
+          heading "Questions for the school meeting" (level 3)
+          button "Pin: Questions for the school meeting" (not pressed, does pin)
+          checkbox "Who runs the garden club?" (not ticked, does tick)
+          checkbox "Is the spring trip still on?" (ticked, crossed out, does tick)
+          text "#family"
+          button "Edit: Questions for the school meeting" (does edit)
+          button "Archive: Questions for the school meeting" (does archive)
+          button "Trash: Questions for the school meeting" (does trash)
+        list item
+          heading "Untitled memo" (level 3)
+          button "Pin: Untitled memo" (not pressed, does pin)
+          text "The library closes early on Fridays."
+          button "Edit: Untitled memo" (does edit)
+          button "Archive: Untitled memo" (does archive)
+          button "Trash: Untitled memo" (does trash)
+        list item
+          heading "Book ideas" (level 3)
+          button "Pin: Book ideas" (not pressed, does pin)
+          text "A history of maps. Anything about lighthouses. Ask Sam what the tall green one on the shelf was called."
+          text "#reading"
+          button "Edit: Book ideas" (does edit)
+          button "Archive: Book ideas" (does archive)
+          button "Trash: Book ideas" (does trash)
+        list item
+          heading "Gift for Mary" (level 3)
+          button "Pin: Gift for Mary" (not pressed, does pin)
+          text "Rose tea, or a small plant pot."
+          text "#family"
+          button "Edit: Gift for Mary" (does edit)
+          button "Archive: Gift for Mary" (does archive)
+          button "Trash: Gift for Mary" (does trash)

@@ -1,5 +1,6 @@
 // Reads tokens into a File. After a mistake it skips to a safe place and goes on, so one run shows every problem.
 use lexer
+use path
 use syntax
 
 struct Parser { t: List[lexer.Token], i: Int, issues: List[syntax.Issue], ids: Int, depth: Int, newer: Bool }
@@ -52,15 +53,15 @@ fn capital(w: Text) -> Bool = w.len > 0 and w.byte(0) >= 65 and w.byte(0) <= 90
 pub fn parse(src: Text) -> Parsed {
     let l = lexer.read(src)
     var p = Parser { t: l.tokens, i: 0, issues: l.issues, ids: 0, depth: 0, newer: false }
-    var f = syntax.File { version: 0.1, accent: "neutral", accent_at: syntax.none_at(), colors: [], styles: [], components: [], data: [], pages: [] }
+    var f = syntax.File { version: 0.1, accent: "neutral", accent_at: syntax.none_at(), colors: [], styles: [], components: [], data: [], pictures: [], pages: [] }
     blank(var p)
     if word(p) == "usml" {
         next(var p)
         match p.t[p.i].tok {
-            Number(n) => { p.newer = n >= 0.2; f.version = n; if n != 0.1 and n != 0.2 and n != 0.3 { bad(var p, "this compiler reads USML 0.1 to 0.3, but the file asks for {syntax.number(n)}", "change the first line to `usml 0.3`") }; next(var p) }
-            _ => bad(var p, "expected a version after `usml`", "the first line is `usml 0.3`")
+            Number(n) => { p.newer = n >= 0.2; f.version = n; if n != 0.1 and n != 0.2 and n != 0.3 and n != 0.4 { bad(var p, "this compiler reads USML 0.1 to 0.4, but the file asks for {syntax.number(n)}", "change the first line to `usml 0.4`") }; next(var p) }
+            _ => bad(var p, "expected a version after `usml`", "the first line is `usml 0.4`")
         }
-    } else { bad(var p, "the file does not say which USML it is written in", "start it with `usml 0.3`") }
+    } else { bad(var p, "the file does not say which USML it is written in", "start it with `usml 0.4`") }
     while true {
         blank(var p)
         if ended(p) { break }
@@ -69,9 +70,10 @@ pub fn parse(src: Text) -> Parsed {
             "style" => style(var p, var f)
             "component" => component(var p, var f)
             "data" => data(var p, var f)
+            "picture" => picture(var p, var f)
             "page" => f.pages.push(node(var p))
             _ => {
-                bad(var p, "expected theme, data, style, component or page, found {found(p)}", "everything you see on screen goes inside a page")
+                bad(var p, "expected theme, data, picture, style, component or page, found {found(p)}", "everything you see on screen goes inside a page")
                 let before = p.i
                 skip(var p)
                 if p.i == before { next(var p) }
@@ -189,6 +191,43 @@ fn data(var p: Parser, var f: syntax.File) {
         rows.push(row)
     }
     f.data.push(syntax.Data { name: name, columns: columns, rows: rows, at: where })
+}
+// `picture name width height { color | color "outline" ... }`
+fn picture(var p: Parser, var f: syntax.File) {
+    if f.version < 0.4 { bad(var p, "`picture` came with USML 0.4, but this file says it is older", "change the first line to `usml 0.4`") }
+    next(var p)
+    let where = at(p)
+    let name = word(p)
+    if name == "" { bad(var p, "a picture needs a name", "for example: picture logo 64 64 \{ ... \}"); skip(var p); return }
+    next(var p)
+    var sides: List[Float] = []
+    for k in 0..2 { match p.t[p.i].tok { Number(n) => { if n >= 1.0 and n <= 4096.0 { sides.push(n) }; next(var p) }, _ => {} } }
+    if sides.len < 2 { bad(var p, "a picture needs a width and a height, from 1 to 4096", "for example: picture {name} 64 64 \{ ... \}"); skip(var p); return }
+    for o in f.pictures { if o.name == name { syntax.note(var p.issues, "error", "picture", where, "there is already a picture named `{name}` on line {o.at.line}", "") } }
+    var shapes: List[syntax.Shape] = []
+    if not want(var p, "\{", "to open the picture") { skip(var p); return }
+    while true {
+        blank(var p)
+        if ended(p) { syntax.note(var p.issues, "error", "syntax", where, "this picture is never closed", "add a `\}`"); break }
+        if eat(var p, "\}") { break }
+        let here = at(p)
+        let light = value(var p)
+        var dark = light
+        if eat(var p, "|") { dark = value(var p) }
+        let ok = [light, dark].all(fn(v) = match v { Hex(h) => true, Word(w) => true, _ => false })
+        match p.t[p.i].tok {
+            Text(t) => {
+                let outline = syntax.plain(t)
+                if not ok { syntax.note(var p.issues, "error", "picture", here, "a shape starts with its color", "for example: #166b4b | #95e0bb \"M0 0H64V64H0Z\"") } else {
+                    let why = path.read(outline).problem
+                    if why != "" { syntax.note(var p.issues, "error", "picture", at(p), why, "for example: \"M0 0H64V64H0Z\"") } else { shapes.push(syntax.Shape { light: light, dark: dark, path: outline, at: here }) }
+                }
+                next(var p)
+            }
+            _ => { bad(var p, "expected a color and an outline, found {found(p)}", "for example: accent \"M0 0H64V64H0Z\""); skip(var p); next_if_stuck(var p, here) }
+        }
+    }
+    f.pictures.push(syntax.Picture { name: name, w: sides[0], h: sides[1], shapes: shapes, at: where })
 }
 // What is inside { }, up to and including the closing brace.
 fn items(var p: Parser) -> List[syntax.Item] {

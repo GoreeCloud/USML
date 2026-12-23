@@ -1,7 +1,7 @@
 // Every element and property in USML 0.1. One table, so the checker, the editor help and the documents agree.
 
-pub const CONTAINERS = "page,column,row,stack,grid,section,nav,main,aside,header,footer,form,list,item,table,head,line,cell"
-pub const LEAVES = "heading,text,link,button,field,toggle,badge,meter,image,icon,divider,space,choice,words,strong,select,checkbox,slider,destination"
+pub const CONTAINERS = "page,column,row,stack,grid,section,nav,main,aside,header,footer,form,list,item,table,head,line,cell,group,fold"
+pub const LEAVES = "heading,text,link,button,field,toggle,badge,meter,image,icon,divider,space,choice,words,strong,select,checkbox,slider,destination,file"
 
 pub fn is_container(kind: Text) -> Bool = CONTAINERS.split(",").contains(kind)
 pub fn is_element(kind: Text) -> Bool = is_container(kind) or LEAVES.split(",").contains(kind)
@@ -17,7 +17,7 @@ fn table() -> List[Text] = [
     "max-height|length|any|never taller than this",
     "pad|sides|any|space inside: all, or vertical horizontal, or top right bottom left",
     "gap|length|boxes|space between the parts",
-    "flow|flow|boxes,destination|column, row, stack or grid. On a destination, column puts the icon above its name",
+    "flow|flow|boxes,destination|column, row, stack, grid or board, which packs parts of uneven height into columns. On a destination, column puts the icon above its name",
     "align|align|any|where the content sits: start center end, top middle bottom, or spread",
     "place|align|any|where this element sits inside its parent",
     "wrap|yesno|boxes|a row goes on to a new line when it is full",
@@ -33,14 +33,14 @@ fn table() -> List[Text] = [
     "lines|count|heading,text,link|most lines to show before shortening with …",
     "level|count|heading|1 to 6, its place in the outline",
     "label|text|any|the name that assistive technology reads",
-    "decorative|yesno|image,icon|says nothing, so assistive technology skips it",
+    "decorative|yesno|image,icon,text|says nothing, so assistive technology skips it",
     "alt|text|image|what the picture shows",
-    "action|word|button,toggle,field,choice,form,item,select,checkbox,slider,cell|the name of what the host app should do",
+    "action|word|button,toggle,field,choice,form,item,select,checkbox,slider,cell,file,fold|the name of what the host app should do",
     "to|text|link,item,destination|where a link leads",
     "look|look|button|primary, secondary, quiet or danger",
-    "icon|word|button,badge,text,destination,field|a GC UI icon shown with the text",
+    "icon|word|button,badge,text,destination,field,file|a GC UI icon shown with the text",
     "name|word|icon|a GC UI icon",
-    "value|value|field,meter,choice,select,slider|text in a field, 0 to 100 on a meter, or the option that is chosen",
+    "value|value|field,meter,choice,select,slider,file|text in a field, the name of a file, 0 to 100 on a meter, or the option that is chosen",
     "range|range|slider|the lowest and highest value",
     "current|yesno|destination,item|the place people are in, or the entry they are looking at",
     "count|count|destination|a number shown beside the name, such as how many are waiting",
@@ -49,20 +49,25 @@ fn table() -> List[Text] = [
     "scroll|yesno|boxes|content that is taller than this element scrolls inside it",
     "names-row|yesno|cell|this cell says what its row is about",
     "sort|sort|cell|for headings: up, down, or yes for a column that can be sorted",
+    "rows|count|field|how many lines of writing it has room for",
+    "open|yesno|fold,button|whether what is inside shows, or what a button opens",
+    "strike|yesno|text,checkbox|a line through the words, for what is done or no longer true",
     "announce|yesno|any|read out by assistive technology when it changes",
     "options|texts|choice,select|what can be chosen, in order",
-    "hint|text|field|example shown while a field is empty",
-    "on|yesno|toggle,checkbox|whether it starts switched on",
-    "disabled|yesno|button,field,toggle,choice,select,checkbox,slider|visible, but can't be used",
+    "hint|text|field,file|example shown while a field is empty",
+    "on|yesno|toggle,checkbox,button|whether it starts switched on, or a button that stays pressed",
+    "disabled|yesno|button,field,toggle,choice,select,checkbox,slider,destination,item,file|visible, but can't be used",
     "tone|tone|badge,meter|neutral accent positive warning negative",
-    "source|text|image|the name of a packaged picture",
+    "source|text|image|the name of a `picture` in this file",
     "lang|text|page,text,section|language, such as en or es-MX",
     "id|word|any|a name that tests and host apps can rely on",
 ]
 
 // What came with USML 0.3. Older files have to raise their version before they use it.
 const NEW = "select,checkbox,slider,destination,range,current,count,secret,font,scroll,names-row,sort,announce"
-pub fn is_new(name: Text) -> Bool = NEW.split(",").contains(name)
+const NEWER = "group,fold,file,rows,open,strike"
+// The version a name came with, or 0 when it was there from the start.
+pub fn since(name: Text) -> Float = if NEWER.split(",").contains(name) { 0.4 } else if NEW.split(",").contains(name) { 0.3 } else { 0.0 }
 pub struct Rule { pub name: Text, pub takes: Text, pub fits: Text, pub does: Text }
 pub fn rules() -> List[Rule] {
     var out: List[Rule] = []

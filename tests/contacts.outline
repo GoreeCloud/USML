@@ -1,0 +1,61 @@
+page "Contacts"
+  header
+    text "GOREECLOUD"
+    heading "Contacts" (level 1)
+    text "Private address books · Radicale"
+    button "Settings" (closed, does open-settings)
+    button "Sign out" (does sign-out)
+  main
+    complementary "Workspace"
+      text "WORKSPACE"
+      combo box "Address book" ("Family book", does choose-book)
+      form (does create-book)
+        text field "New address book"
+        button "Create address book" (does create-book)
+      heading "Directory" (level 2)
+      text "7 active contacts · 2 groups"
+      navigation "Directory"
+        link "All contacts" (current, to all)
+        link "Favorites" (to favorites)
+        link "Archived contacts" (to archive)
+        link "Trash" (to trash)
+        link "Groups" (to groups)
+        link "Family" (to groups/family)
+        link "Work" (to groups/work)
+    region "Contacts"
+      heading "Contacts · 7" (level 2)
+      button "Refresh" (does refresh)
+      button "Manage contacts" (does manage)
+      button "New contact" (does new-contact)
+      button "New group" (does new-group)
+      button "Export address book" (does export)
+      text "Last successful read: 12/22/2026, 8:52:50 PM" (read out when it changes)
+      combo box "Sort" ("Name A–Z", does sort)
+      combo box "Show" ("All entries", does filter)
+      file picker "Import multiple vCards" (does import-many)
+      file picker "Import one vCard" (does import-one)
+      text field "Search directory" (does search)
+      combo box "Jump to section" ("Choose a letter", does jump)
+      list
+        list item (does open-contact)
+          text "Ada Lovelace"
+          image "Favorite"
+          text "+1 555 0100"
+        list item (does open-contact)
+          text "Alan Turing"
+          text "+1 555 0101"
+        list item (does open-contact)
+          text "Élise Example"
+          text "+1 555 0102"
+        list item (does open-contact)
+          text "Grace Hopper"
+          text "+1 555 0103"
+        list item (does open-contact)
+          text "Katherine Johnson"
+          text "katherine@example.com"
+        list item (does open-contact)
+          text "Mary Sample"
+          text "Contact"
+        list item (does open-contact)
+          text "Sam Neighbor"
+          text "+1 555 0104"

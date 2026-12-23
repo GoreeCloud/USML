@@ -34,12 +34,15 @@ pub enum Item { Set(Prop), Child(Node), When(List[Test], List[Item], List[Item])
 pub struct Loop { pub name: Text, pub data: Text, pub tests: List[Test], pub body: List[Item], pub empty: List[Item], pub at: At }
 // Rows of values under typed column names.
 pub struct Data { pub name: Text, pub columns: List[Param], pub rows: List[List[Val]], pub at: At }
+// A drawing made of filled shapes. A shape's color is one of the theme's, `ink`, or a pair for light and dark.
+pub struct Shape { pub light: Val, pub dark: Val, pub path: Text, pub at: At }
+pub struct Picture { pub name: Text, pub w: Float, pub h: Float, pub shapes: List[Shape], pub at: At }
 pub struct Style { pub name: Text, pub body: List[Item], pub at: At }
 pub struct Param { pub name: Text, pub kind: Text, pub value: Val, pub required: Bool, pub at: At }
 pub struct Component { pub name: Text, pub params: List[Param], pub root: List[Item], pub at: At }
 pub struct Color { pub name: Text, pub light: Int, pub dark: Int, pub at: At }
 pub struct File {
-    pub version: Float, pub accent: Text, pub accent_at: At, pub colors: List[Color], pub styles: List[Style], pub components: List[Component], pub data: List[Data], pub pages: List[Node]
+    pub version: Float, pub accent: Text, pub accent_at: At, pub colors: List[Color], pub styles: List[Style], pub components: List[Component], pub data: List[Data], pub pictures: List[Picture], pub pages: List[Node]
 }
 
 pub fn none_at() -> At = At { line: 0, col: 0, len: 0 }

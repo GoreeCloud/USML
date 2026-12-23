@@ -6,8 +6,9 @@ use gcui
 use layout
 use syntax
 
-pub enum Paint { Panel, Ring, Shadow, Words, Icon }
-// One thing to paint, in points from the top left of the page. For Words, `y` is the baseline and `r` the text size.
+pub enum Paint { Panel, Ring, Shadow, Words, Icon, Shape }
+// One thing to paint, in points from the top left of the page. For Words, `y` is the baseline and `r` the text size. For Shape, `text` is
+// an outline and `r` how many points one of its steps is.
 pub struct Op {
     pub kind: Paint, pub x: Float, pub y: Float, pub w: Float, pub h: Float, pub r: Float, pub color: Int, pub width: Float, pub text: Text, pub face: Int, pub node: Int, pub clip: Int
 }
@@ -64,6 +65,8 @@ fn role(kind: Text, label: Text) -> Text = match kind {
     "choice" => "radio group"
     "select" => "combo box"
     "destination" => "link"
+    "fold" => ""
+    "file" => "file picker"
     "divider" => ""
     "space" => ""
     _ => kind
@@ -77,8 +80,8 @@ fn check(var e: layout.Env, var w: Walk, b: layout.Box, name: Text) {
         if l.lang == "" { syntax.note(var e.issues, "warning", "lang", at, "this page does not say which language it is in", "add lang: \"en\", so screen readers pronounce it properly") }
     }
     if k == "image" and l.alt == "" and not l.decorative { syntax.note(var e.issues, "error", "alt", at, "this image says nothing to people who can't see it", "add alt: \"what it shows\", or decorative: yes") }
-    if ["button", "link", "field", "toggle", "meter", "choice", "table", "select", "checkbox", "slider", "destination"].contains(k) and name == "" { syntax.note(var e.issues, "error", "name", at, "this {k} has no name", if k == "button" { "a button that shows only an icon needs label: \"what it does\"" } else { "write its name after `{k}`, or add label: \"...\"" }) }
-    if ["button", "field", "toggle", "choice", "select", "checkbox", "slider", "destination"].contains(k) and (b.h < gcui.TOUCH or b.w < gcui.TOUCH) { syntax.note(var e.issues, "warning", "target", at, "this {k} is {syntax.number(b.w)} by {syntax.number(b.h)} points, too small to touch reliably", "make it at least 44 by 44") }
+    if ["button", "link", "field", "toggle", "meter", "choice", "table", "select", "checkbox", "slider", "destination", "file", "group", "fold"].contains(k) and name == "" { syntax.note(var e.issues, "error", "name", at, "this {k} has no name", if k == "button" { "a button that shows only an icon needs label: \"what it does\"" } else { "write its name after `{k}`, or add label: \"...\"" }) }
+    if ["button", "field", "toggle", "choice", "select", "checkbox", "slider", "destination", "file"].contains(k) and (b.h < gcui.TOUCH or b.w < gcui.TOUCH) { syntax.note(var e.issues, "warning", "target", at, "this {k} is {syntax.number(b.w)} by {syntax.number(b.h)} points, too small to touch reliably", "make it at least 44 by 44") }
     if k == "button" and l.action == "" { syntax.note(var e.issues, "warning", "action", at, "this button does nothing", "add action: name-of-the-action") }
     if (k == "link" or k == "destination") and l.to == "" { syntax.note(var e.issues, "warning", "action", at, "this link leads nowhere", "add to: \"...\"") }
     if k == "slider" and (l.value < l.low or l.value > l.high) { syntax.note(var e.issues, "error", "value", at, "{syntax.number(l.value)} is outside the range of this slider", "it goes from {syntax.number(l.low)} to {syntax.number(l.high)}") }
@@ -108,6 +111,12 @@ fn state(b: layout.Box) -> Text {
     if b.el.kind == "choice" { for o in l.options { out.push(if o == l.words { "{o} chosen" } else { o }) } } else if l.secret { out.push(if l.words == "" { "secret, empty" } else { "secret, hidden" }) } else if l.words != "" { out.push("\"{l.words}\"") }
     if b.el.kind == "checkbox" { out.push(if l.on { "ticked" } else { "not ticked" }) }
     if b.el.kind == "slider" { out.push("{syntax.number(l.value)}, from {syntax.number(l.low)} to {syntax.number(l.high)}") }
+    if b.el.kind == "button" {
+        if b.el.props.any(fn(p) = p.name == "on") { out.push(if l.on { "pressed" } else { "not pressed" }) }
+        if b.el.props.any(fn(p) = p.name == "open") { out.push(if l.open { "open" } else { "closed" }) }
+    }
+    if l.rows > 0 { out.push("several lines") }
+    if l.strike { out.push("crossed out") }
     if l.current { out.push("current") }
     if l.count >= 0 { out.push("{l.count}") }
     if l.sort == "yes" { out.push("can be sorted") } else if l.sort != "" { out.push("sorted {l.sort}") }
@@ -132,6 +141,7 @@ fn visit(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float)
     }
     match b.el.kind {
         "field" => field(var e, var w, b, x, y)
+        "file" => field(var e, var w, b, x, y)
         "toggle" => toggle(var e, var w, b, x, y)
         "choice" => choice(var e, var w, b, x, y)
         "line" => { if b.y > 0.0 { op(var w, b, Paint.Panel, x, y, b.w, 1.0, 0.0, color.named(e.file, if l.after_head { "outline" } else { "outline-soft" }, e.dark)) } }
@@ -144,6 +154,7 @@ fn visit(var e: layout.Env, var w: Walk, b: layout.Box, left: Float, top: Float)
         _ => {
             op(var w, b, Paint.Panel, x, y, b.w, b.h, l.radius, l.fill)
             if l.stroke > 0.0 { ring(var w, b, x, y, b.w, b.h, l.radius, l.stroke, l.stroke_color) }
+            if b.el.kind == "image" { image(var e, var w, b, x, y) }
             if b.pieces.len > 0 { pieces(var e, var w, b, x, y) } else { text_in(var e, var w, b, x, y) }
         }
     }
@@ -177,6 +188,7 @@ fn pieces(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
         let px = x + l.left + shift + p.x
         let top = y + l.top + to_float(p.line) * line
         words(var e, var w, b, p.text, px, top, p.face, l.size, l.lead, p.ink, b.behind)
+        if l.strike { struck(var w, b, px, top, p.w, l.size, l.lead, p.ink) }
         let kid = b.el.kids[p.kid]
         if kid.kind != "link" { continue }
         op(var w, b, Paint.Panel, px, top + line * 0.5 + l.size * 0.48, p.w, if l.size >= 24.0 { 2.0 } else { 1.0 }, 0.0, p.ink)
@@ -188,6 +200,23 @@ fn pieces(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
         w.spots.push(Spot { id: kid.id, depth: w.depth + 1, kind: "link", role: "link", name: syntax.plain(kid.text), state: if to == "" { "" } else { "to {to}" }, at: kid.at, x: px, y: top, w: p.w, h: line, props: [], offered: inner })
     }
 }
+fn image(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
+    for p in layout.picture_of(e, b.el) {
+        // As large as it can be without changing its shape, in the middle.
+        let k = less(b.w / p.w, b.h / p.h)
+        for s in p.shapes {
+            let c = match if e.dark { s.dark } else { s.light } {
+                Hex(h) => h
+                Word(n) => if n == "ink" { b.ink } else { color.named(e.file, n, e.dark) }
+                _ => -1
+            }
+            if c < 0 { syntax.note(var e.issues, "error", "color", s.at, "there is no color by this name", "use a GC UI color such as accent, one from `theme`, or `ink` for the color of the text around the picture"); continue }
+            w.ops.push(Op { kind: Paint.Shape, x: x + (b.w - p.w * k) / 2.0, y: y + (b.h - p.h * k) / 2.0, w: p.w * k, h: p.h * k, r: k, color: c, width: 0.0, text: s.path, face: 0, node: b.el.id, clip: w.clip })
+        }
+    }
+}
+// A line through words that start at `top`.
+fn struck(var w: Walk, b: layout.Box, x: Float, top: Float, wide: Float, size: Float, lead: Float, c: Int) { op(var w, b, Paint.Panel, x, top + size * (lead * 0.5 + 0.08), wide, if size >= 24.0 { 2.0 } else { 1.0 }, 0.0, c) }
 fn choice(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let l = b.look
     let c = fn(n: Text) = color.named(e.file, n, e.dark)
@@ -247,6 +276,7 @@ fn text_in(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
             tx += mark
         }
         words(var e, var w, b, t, tx, at, l.face, l.size, l.lead, b.ink, b.behind)
+        if l.strike { struck(var w, b, tx, at, wide, l.size, l.lead, b.ink) }
         // Links are underlined, so color is never the only sign.
         if k == "link" { op(var w, b, Paint.Panel, tx, at + line * 0.5 + l.size * 0.48, wide, if l.size >= 24.0 { 2.0 } else { 1.0 }, 0.0, b.ink) }
         at += line
@@ -277,6 +307,14 @@ fn dots(e: layout.Env, room: Float, face: Int) -> Text {
 fn field(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let l = b.look
     let empty = l.words == ""
+    if l.rows > 0 and not l.secret {
+        words(var e, var w, b, b.el.text, x, y, 1, 13.0, 1.4, b.around, b.under)
+        let top = y + if b.el.text == "" { 0.0 } else { 22.0 }
+        op(var w, b, Paint.Panel, x, top, b.w, y + b.h - top, l.radius, l.fill)
+        ring(var w, b, x, top, b.w, y + b.h - top, l.radius, l.stroke, l.stroke_color)
+        for i in 0..b.lines.len { words(var e, var w, b, b.lines[i], x + 14.0, top + 10.0 + 24.0 * to_float(i), if l.face == 3 { 3 } else { 0 }, 16.0, 1.5, color.named(e.file, if empty or l.disabled { "text-soft" } else { "text" }, e.dark), color.over(l.fill, b.under)) }
+        return
+    }
     // Always the same number of dots, so the picture does not give away how long a secret is.
     let shown = if empty { l.hint } else if l.secret { dots(e, b.w - 62.0 - if l.icon == "" { 0.0 } else { 28.0 }, if l.face == 3 { 3 } else { 0 }) } else { l.words }
     frame(var e, var w, b, x, y, shown, empty, if l.face == 3 and not empty { 3 } else { 0 }, l.icon, if l.secret { "eye" } else { "" })
@@ -302,7 +340,7 @@ fn checkbox(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
         op(var w, b, Paint.Panel, bx, by, 24.0, 24.0, 8.0, c("accent"))
         icon(var e, var w, b, "check", bx + 4.0, by + 4.0, 16.0, c("on-accent"))
     } else { ring(var w, b, bx, by, 24.0, 24.0, 8.0, 2.0, c("outline")) }
-    for i in 0..b.lines.len { words(var e, var w, b, b.lines[i], x + layout.TICK, by + 24.0 * to_float(i), 0, 16.0, 1.5, b.ink, b.behind) }
+    for i in 0..b.lines.len { words(var e, var w, b, b.lines[i], x + layout.TICK, by + 24.0 * to_float(i), 0, 16.0, 1.5, b.ink, b.behind); if l.strike { struck(var w, b, x + layout.TICK, by + 24.0 * to_float(i), e.fonts.width(b.lines[i], 0, 16.0), 16.0, 1.5, b.ink) } }
 }
 fn slider(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let l = b.look
@@ -320,6 +358,7 @@ fn slider(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
 fn destination(var e: layout.Env, var w: Walk, b: layout.Box, x: Float, y: Float) {
     let l = b.look
     op(var w, b, Paint.Panel, x, y, b.w, b.h, l.radius, l.fill)
+    if l.stroke > 0.0 { ring(var w, b, x, y, b.w, b.h, l.radius, l.stroke, l.stroke_color) }
     let face = if l.current { 1 } else { 0 }
     if l.flow == "column" {
         if l.icon != "" { icon(var e, var w, b, l.icon, x + (b.w - 22.0) / 2.0, y + 7.0, 22.0, b.ink) }

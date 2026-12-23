@@ -4,7 +4,7 @@
 
 USML is GoreeCloud's own language for interfaces and documents. It does the work that HTML and CSS share between them, in one file, with one set of rules. It has its own compiler, its own layout model and its own rendering engine, so nothing in it depends on a browser.
 
-> **Status: 0.3.0-dev.1, in development.** It reads USML, checks it, and draws real pages. It can't respond to clicks or typing yet, and the language will change without notice. Don't build a product on it.
+> **Status: 0.4.0-dev.1, in development.** It reads USML, checks it, and draws real pages. It can't respond to clicks or typing yet, and the language will change without notice. Don't build a product on it.
 
 ![A home server page with a dark banner, a list of services and storage meters, drawn by USML](docs/images/home-server.png)
 
@@ -12,10 +12,14 @@ USML is GoreeCloud's own language for interfaces and documents. It does the work
 
 ![A task list with places on the left, tasks for today in the middle and the chosen task on the right](docs/images/tasks.png)
 
-*A first design for GoreeCloud Tasks, which has no interface yet, from [one file](examples/screens/tasks.usml). Also [on a phone](docs/images/tasks-phone-dark.png), [a first design for Vault](docs/images/vault.png), and [the real Overview screen](docs/images/overview.png), rebuilt.*
+*A first design for GoreeCloud Tasks, which has no interface yet, from [one file](examples/screens/tasks.usml). Also [on a phone](docs/images/tasks-phone-dark.png) and [a first design for Vault](docs/images/vault.png).*
+
+![A directory of contacts with places on the left and people on the right](docs/images/contacts.png)
+
+*The real GoreeCloud Contacts screen, rebuilt from [one file](examples/screens/contacts.usml) with invented data. So are [Memos](docs/images/memos.png) and [Overview](docs/images/overview.png).*
 
 ```text
-usml 0.3
+usml 0.4
 
 theme { accent: lagoon }
 
@@ -68,7 +72,7 @@ CODI=../codi/target/release/codi tests/run.sh
 | Path | Purpose |
 | --- | --- |
 | `src` | The compiler and engine, in Codi |
-| `examples` | Five files, one of them full of mistakes on purpose, and three GoreeCloud screens in `screens` |
+| `examples` | Five files, one of them full of mistakes on purpose, and five GoreeCloud screens in `screens` |
 | `web` | The WebAssembly build and a live workspace page |
 | `tests` | Test runner and random damage testing |
 | `tools` | Generators for the font, icon and token data |

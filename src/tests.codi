@@ -4,6 +4,7 @@ use engine
 use fonts
 use layout
 use parser
+use path
 use png
 use raster
 use scene
@@ -230,7 +231,7 @@ test "text that is cut counts as not fitting" {
     let r = at("toggle \"{long}\" \{ id: t; on: yes; action: a \}", 200.0)
     expect r.issues.len == 0
     for o in r.scene.ops { match o.kind { Words => expect o.x + o.w <= 200.0 - 52.0, _ => {} } }
-    for src in ["button \"{long}\" \{ action: a; width: 100 \}", "badge \"{long}\" \{ width: 100 \}", "column \{ width: 100\n field \"{long}\" \}", "column \{ width: 100\n field \"A\" \{ hint: \"{long}\" \} \}", "column \{ width: 100\n meter \"{long}\" \{ value: 5 \} \}", "column \{ width: 100\n choice \"A\" \{ options: \"{long}\" \"B\" \} \}"] { expect notes(src) == "cut" }
+    for src in ["button \"{long}\" \{ action: a; max-width: 100 \}", "badge \"{long}\" \{ width: 100 \}", "column \{ width: 100\n field \"{long}\" \}", "column \{ width: 100\n field \"A\" \{ hint: \"{long}\" \} \}", "column \{ width: 100\n meter \"{long}\" \{ value: 5 \} \}", "column \{ width: 100\n choice \"A\" \{ options: \"{long}\" \"B\" \} \}"] { expect notes(src) == "cut" }
 }
 test "Every Width finds the exact point" {
     let src = file("", "row \{ button \"One\" \{ action: a; width: 200 \}\n button \"Two\" \{ action: a; width: 233 \} \}\ncolumn \{ when width > 500 and width < 520 \{ row \{ column \{ width: 900 \} \} \} \}")
@@ -271,7 +272,7 @@ fn collisions(src: Text, width: Float, f: fonts.Fonts) -> Text {
 }
 test "no words leave their element or touch each other" uses fs.read {
     let f = fonts.load()
-    for name in ["hello", "home-server", "reader", "settings", "screens/overview", "screens/tasks", "screens/vault"] {
+    for name in ["hello", "home-server", "reader", "settings", "screens/overview", "screens/contacts", "screens/memos", "screens/tasks", "screens/vault"] {
         let src = try read_file("examples/{name}.usml")
         for i in 0..65 {
             let found = collisions(src, 320.0 + 20.0 * to_float(i), f)
@@ -374,4 +375,81 @@ test "a badge reads as well on a chosen row" {
             }
         }
     }
+}
+
+// What came with 0.4.
+fn four(top: Text, src: Text, width: Float, height: Float) -> engine.Result = engine.run("usml 0.4\n{top}\npage \"T\" \{\nlang: \"en\"\n{src}\n\}", engine.view(width, height), fonts.load())
+fn says(src: Text) -> Text { let r = four("", src, 600.0, 100.0); return if r.issues.len > 0 { r.issues.map(fn(i) = i.text).join(" / ") } else { scene.outline(r.scene) } }
+const DOT = "picture dot 20 10 \{\n #ff0000 | #0000ff \"M0 0H20V10H0Z\"\n ink \"M5 2L15 2L15 8L5 8ZM8 4V6H12V4Z\"\n\}"
+test "0.4 words need a 0.4 file" {
+    for w in ["group \"A\" \{ text \"x\" \}", "fold \"A\" \{ text \"x\" \}", "file \"A\"", "field \"A\" \{ rows: 3 \}", "text \"x\" \{ strike: yes \}", "grid \{ flow: board \}"] {
+        let r = new(w, 600.0, 100.0)
+        expect r.issues.len == 1 and r.issues[0].code == "version" and r.issues[0].help == "change the first line to `usml 0.4`"
+    }
+    expect parser.parse("usml 0.3\n{DOT}\npage \"T\" \{ lang: \"en\" \}").issues[0].text == "`picture` came with USML 0.4, but this file says it is older"
+}
+test "groups and folds" {
+    expect says("group \"Photo\" \{ text \"x\" \}") == "page \"T\"\n  group \"Photo\"\n    text \"x\""
+    expect says("group \{ text \"x\" \}") == "this group has no name"
+    // What is closed is not there for anyone, and takes no room.
+    expect says("fold \"More\" \{ text \"x\" \}") == "page \"T\"\n  button \"More\" (closed, does fold)"
+    expect says("fold \"More\" \{ open: yes; action: more; text \"x\" \}") == "page \"T\"\n  button \"More\" (open, does more)\n  text \"x\""
+    expect spot(four("", "fold \"More\" \{ id: f; text \"x\" \}", 600.0, 100.0), "f") == "0 0 600 44"
+    expect spot(four("", "fold \"More\" \{ id: f; open: yes; space \{ height: 50 \} \}", 600.0, 100.0), "f") == "0 0 600 102"
+}
+test "files, long fields and buttons that stay pressed" {
+    expect says("file \"Photo\" \{ action: pick \}") == "page \"T\"\n  file picker \"Photo\" (does pick)"
+    expect says("file \"Photo\" \{ value: \"me.jpg\"; action: pick \}").contains("\"me.jpg\"")
+    expect says("button \"Pin\" \{ on: yes; action: p \}").ends_with("(pressed, does p)") and says("button \"Pin\" \{ on: no; action: p \}").ends_with("(not pressed, does p)")
+    expect says("text \"done\" \{ strike: yes \}").ends_with("(crossed out)")
+    expect says("row \{ text \"A\" \{ decorative: yes \}; text \"Ada\" \}") == "page \"T\"\n  text \"Ada\""
+    let r = four("", "field \"Notes\" \{ id: n; rows: 3; value: \"one two three four five six seven eight nine ten\" \}", 130.0, 100.0)
+    expect spot(r, "n") == "0 0 130 114" and r.scene.ops.filter(fn(o) = o.text != "" and o.y > 22.0).len == 3
+    // A long secret still shows only dots.
+    for o in four("", "field \"P\" \{ rows: 3; secret: yes; value: \"hunter\" \}", 300.0, 100.0).scene.ops { expect not o.text.contains("hunter") }
+}
+test "buttons with a set width can use more lines" {
+    let r = four("", "column \{ width: 160\n button \"Create address book\" \{ id: b; width: fill; action: a \} \}", 600.0, 100.0)
+    expect r.issues.len == 0 and r.scene.ops.filter(fn(o) = o.text != "").len == 2 and spot(r, "b").ends_with(" 66")
+    expect notes("column \{ width: 120\n button \"Create address book\" \{ action: a \} \}").contains("cut") or notes("column \{ width: 120\n button \"Create address book\" \{ action: a \} \}").contains("overflow")
+}
+test "boards" {
+    let part = fn(h: Int) = "column \{ id: h{h}; height: {h} \}\n"
+    let r = four("", "grid \{ id: g; flow: board; columns: 2; gap: 10\n{part(40)}{part(100)}{part(30)}{part(20)}{part(25)}\}", 210.0, 10.0)
+    expect r.issues.len == 0 and spot(r, "h40") == "0 0 100 40" and spot(r, "h100") == "110 0 100 100"
+    // Each goes where there is most room, and the gaps are always the same.
+    expect spot(r, "h30") == "0 50 100 30" and spot(r, "h20") == "0 90 100 20" and spot(r, "h25") == "110 110 100 25"
+    expect spot(r, "g") == "0 0 210 135"
+}
+test "pictures" {
+    let r = four(DOT, "row \{ image \"\" \{ id: a; source: \"dot\"; alt: \"A dot\"; width: 40 \}; image \"\" \{ id: b; source: \"dot\"; decorative: yes; height: 30 \}; image \"\" \{ id: c; source: \"dot\"; decorative: yes \} \}", 200.0, 60.0)
+    expect r.issues.len == 0 and scene.outline(r.scene) == "page \"T\"\n  image \"A dot\""
+    // It keeps its shape, whichever side is given.
+    expect spot(r, "a").ends_with(" 40 20") and spot(r, "b").ends_with(" 60 30") and spot(r, "c").ends_with(" 20 10")
+    let m = raster.paint(four("{DOT}", "image \"\" \{ source: \"dot\"; decorative: yes; width: 20 \}", 20.0, 10.0).scene, fonts.load(), 1.0)
+    // Red, with a frame in the color of the text, and red again in its hole.
+    expect m.px[0] == 16711680 and m.px[20 * 3 + 6] != 16711680 and m.px[20 * 5 + 10] == 16711680
+    var dark = engine.view(20.0, 10.0)
+    dark.dark = true
+    let n = engine.run("usml 0.4\n{DOT}\npage \"T\" \{ lang: \"en\"; image \"\" \{ source: \"dot\"; decorative: yes; width: 20 \} \}", dark, fonts.load())
+    expect raster.paint(n.scene, n.fonts, 1.0).px[0] == 255
+    expect svg.write(r.scene, r.fonts, "T").contains("M0 0H20V10H0Z")
+    expect four(DOT, "image \"\" \{ source: \"dott\"; alt: \"x\" \}", 200.0, 60.0).issues[0].code == "picture"
+}
+test "outlines that can't be drawn are refused" {
+    let why = fn(d: Text) = path.read(d).problem
+    expect why("M0 0L10 0 10 10Z") == "" and path.read("M0 0L10 0 10 10Z").moves.len == 4
+    expect why("") != "" and why("L0 0") != "" and why("M0") != "" and why("M0 0A5 5 0 1 1 9 9") != "" and why("M0 0\"><script>") != "" and why("0 0") != "" and why("M9999999 0") != "" and why("M0 0L-") != ""
+    expect path.read("M0 0Q3 0 3 3").moves[1].what == "C" and path.read("M1.5 -2.25").moves[0].n[1] == -2.25
+    expect parser.parse("usml 0.4\npicture a 10 10 \{ #fff \"M0 0l5 5\" \}\npage \"T\" \{\}").issues[0].code == "picture"
+    expect parser.parse("usml 0.4\npicture a 10 \{ \}\npage \"T\" \{\}").issues.len > 0
+}
+test "least and most widths in one row" {
+    let r = four("", "row \{ gap: 0\n field \"A\" \{ id: a; min-width: 180; max-width: 240 \}\n field \"B\" \{ id: b; max-width: 130 \} \}", 309.0, 100.0)
+    expect r.issues.len == 0 and spot(r, "a") == "0 0 180 66" and spot(r, "b") == "180 0 129 66"
+}
+test "text follows the column it is in" {
+    let r = four("", "column \{ width: 100; align: center; text \"A\" \{ size: title; weight: regular \} \}", 100.0, 100.0)
+    let o = r.scene.ops.filter(fn(x) = x.text == "A")[0]
+    expect o.face == 0 and close(o.x + o.w / 2.0, 50.0)
 }

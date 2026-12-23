@@ -43,6 +43,8 @@ pub fn write(s: scene.Scene, f: fonts.Fonts, title: Text) -> Text {
                 }
                 out += "</g>\n"
             }
+            // An outline holds only letters, digits and marks that `path` has checked.
+            Shape => out += "<path transform=\"translate({n(o.x)} {n(o.y)}) scale({o.r})\" d=\"{safe(o.text)}\" fill=\"{paint(o.color)}/>\n"
             Icon => {
                 var d = ""
                 for l in raster.strokes(o.text) {

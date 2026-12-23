@@ -1,6 +1,6 @@
 # Objectives
 
-Internal document revision: rev.3. External document version: 0.3.0. Last edited: 2026-12-23T01:48:13+00:00.
+Internal document revision: rev.4. External document version: 0.4.0. Last edited: 2026-12-23T03:05:37+00:00.
 
 ## Purpose
 

@@ -92,7 +92,7 @@ let usml, r = null, timer = 0;
 
 // ---- code ----
 const parts = /(\/\/.*)|("(?:\\.|[^"\\])*"?)|(#[0-9a-fA-F]{3,8}\b)|(-?\d+(?:\.\d+)?[%u]?)|([A-Za-z_][\w-]*)(?=(\s*:)?)/g;
-const heads = /^(usml|theme|style|component|data|page|when|else|and|not|slot|each|in)$/;
+const heads = /^(usml|theme|picture|style|component|data|page|when|else|and|not|slot|each|in)$/;
 function color(line) {
   let out = '', at = 0, m, first = true; parts.lastIndex = 0;
   while ((m = parts.exec(line))) {
