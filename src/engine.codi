@@ -1,0 +1,78 @@
+// The whole path from source to scene, shared by the command line and the web build.
+use build
+use catalog
+use color
+use fonts
+use layout
+use parser
+use scene
+use syntax
+
+pub struct View { pub width: Float, pub height: Float, pub dark: Bool, pub accent: Text, pub page: Int }
+pub struct Result { pub scene: scene.Scene, pub issues: List[syntax.Issue], pub fonts: fonts.Fonts, pub accent: Text, pub pages: List[Text] }
+
+pub fn view(width: Float, height: Float) -> View = View { width: width, height: height, dark: false, accent: "", page: 0 }
+pub fn run(src: Text, v: View, f: fonts.Fonts) -> Result {
+    let p = parser.parse(src)
+    var file = p.file
+    if v.accent != "" { file.accent = v.accent }
+    var issues = p.issues
+    let nothing = scene.Scene { ops: [], spots: [], w: v.width, h: v.height }
+    let titles = file.pages.map(fn(n) = syntax.plain(n.text))
+    if color.named(file, "accent", false) < 0 {
+        syntax.note(var issues, "error", "color", syntax.none_at(), "there is no accent named `{file.accent}`", "neutral, iris, lagoon, ember, moss, or a color such as #b13571")
+        file.accent = "neutral"
+    }
+    if v.page >= file.pages.len { return Result { scene: nothing, issues: issues, fonts: f, accent: file.accent, pages: titles } }
+    let b = build.page(file, v.page)
+    for i in b.issues { issues.push(i) }
+    unused(file, src, var issues)
+    var e = layout.Env { fonts: f, file: file, dark: v.dark, page_w: v.width, page_h: v.height, issues: issues, work: 0 }
+    let s = scene.of(var e, layout.page(var e, b.page))
+    return Result { scene: s, issues: e.issues.sorted_by(fn(a, c) = a.at.line < c.at.line or (a.at.line == c.at.line and a.at.col < c.at.col)), fonts: f, accent: file.accent, pages: titles }
+}
+fn names_in(items: List[syntax.Item], var used: Set[Text]) {
+    for i in items {
+        match i {
+            Child(n) => { used.add(n.kind); for s in n.styles { used.add(s.name) }; names_in(n.body, var used) }
+            When(t, a, b) => { names_in(a, var used); names_in(b, var used) }
+            _ => {}
+        }
+    }
+}
+fn unused(f: syntax.File, src: Text, var issues: List[syntax.Issue]) {
+    var used: Set[Text] = Set.new()
+    for p in f.pages { names_in([syntax.Item.Child(p)], var used) }
+    for c in f.components { names_in(c.root, var used) }
+    for s in f.styles { if not used.has(s.name) { syntax.note(var issues, "warning", "unused", s.at, "the style `{s.name}` is never used", "") } }
+    for c in f.components { if not used.has(c.name) { syntax.note(var issues, "warning", "unused", c.at, "the component `{c.name}` is never used", "") } }
+}
+pub fn errors(l: List[syntax.Issue]) -> Int = l.filter(fn(i) = i.level == "error").len
+pub fn explain(i: syntax.Issue, src: Text, path: Text) -> Text {
+    var out = "{i.level}[{i.code}]: {i.text}\n  --> {path}:{i.at.line}:{i.at.col}\n"
+    let lines = src.split("\n")
+    if i.at.line > 0 and i.at.line <= lines.len {
+        out += "   | {lines[i.at.line - 1]}\n   | "
+        for k in 1..i.at.col { out += " " }
+        for k in 0..if i.at.len < 1 { 1 } else { i.at.len } { out += "^" }
+        out += "\n"
+    }
+    if i.help != "" { out += "   = {i.help}\n" }
+    return out
+}
+// Where every property of the elements on a line came from. The last one with a name wins; there is no other rule.
+pub fn why(r: Result, line: Int) -> Text {
+    var out = ""
+    for s in r.scene.spots {
+        if s.at.line != line { continue }
+        out += "{s.kind} \"{s.name}\": {syntax.number(s.w)} by {syntax.number(s.h)} points at {syntax.number(s.x)}, {syntax.number(s.y)}. Its parent offered {syntax.number(s.offered)} points of width.\n"
+        for i in 0..s.props.len {
+            let p = s.props[i]
+            var beaten = false
+            for k in i + 1..s.props.len { if s.props[k].name == p.name { beaten = true } }
+            out += "  {if beaten { "-" } else { "+" }} {p.name}: {syntax.show_all(p.vals)}   line {p.at.line}, {p.from}{if beaten { " (replaced below)" } else { "" }}\n"
+        }
+        if s.props.len == 0 { out += "  nothing set; everything is the GC UI default\n" }
+    }
+    return out
+}

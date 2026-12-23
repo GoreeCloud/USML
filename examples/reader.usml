@@ -1,0 +1,77 @@
+usml 0.1
+
+// A page made for reading: documents are first-class, not only app screens.
+
+theme {
+  accent: ember
+}
+
+style lead { size: 20; color: text-soft }
+style aside-note { fill: accent-soft; radius: md; pad: 5u; gap: 1u }
+
+component Step(number: text, title: text) {
+  item {
+    align: start top
+    gap: 5u
+    text "{number}" { size: title; color: accent; width: 40 }
+    column {
+      width: fill
+      gap: 1u
+      heading "{title}" { level: 3 }
+      slot
+    }
+  }
+}
+
+page "Sourdough" {
+  lang: "en"
+
+  main {
+    max-width: 760
+    place: center
+    pad: 12u 6u
+    gap: 8u
+    when width < compact { pad: 6u 4u; gap: 6u }
+
+    header {
+      gap: 4u
+      heading "Sourdough for a cold kitchen" { level: 1; size: display }
+      text lead "Most recipes assume a warm room. This one starts at 17 °C and lets the clock do the work."
+      row {
+        gap: 2u
+        wrap: yes
+        badge "2 loaves" { tone: accent }
+        badge "20 hours, 35 minutes of them yours"
+      }
+    }
+
+    aside aside-note {
+      label: "Before you start"
+      heading "Feed the starter the night before" { level: 2; size: heading }
+      text "It is ready when a spoonful floats in water."
+    }
+
+    list {
+      label: "Method"
+      gap: 6u
+      Step(number: "1", title: "Mix and wait") {
+        text "Stir 700 g of water into 1 kg of flour. Leave it for an hour before the starter and 20 g of salt go in."
+      }
+      divider
+      Step(number: "2", title: "Fold four times") {
+        text "Every 45 minutes, lift each side over the middle. The dough goes from ragged to smooth."
+      }
+      divider
+      Step(number: "3", title: "Let the night finish it") {
+        text "Shape, cover and leave it in the coolest corner until morning. Bake at 250 °C under a lid."
+      }
+    }
+
+    row {
+      gap: 3u
+      wrap: yes
+      button "Start a timer" { icon: clock; action: start-timer }
+      button "Save for later" { look: secondary; action: save }
+    }
+  }
+}

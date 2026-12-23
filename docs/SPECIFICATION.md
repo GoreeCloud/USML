@@ -1,0 +1,198 @@
+# USML 0.1 specification
+
+Internal document revision: rev.1. External document version: 0.1.0. Last edited: 2026-12-23T00:58:00+00:00.
+
+**Status: draft, implemented by `usml` 0.1.0-dev.1.** Where this document and the implementation differ, that is a bug in one of them.
+
+## 1. Files
+
+A USML file is UTF-8 text with the extension `.usml`. The first line that is not blank or a comment is `usml 0.1`. Comments run from `//` to the end of the line.
+
+After that come any number of `theme`, `style`, `component` and `page` blocks, in any order. There must be at least one page.
+
+```text
+file       = "usml" number { theme | style | component | page }
+theme      = "theme" "{" { name ":" value [ "|" value ] } "}"
+style      = "style" name "{" { property | when } "}"
+component  = "component" Name [ "(" { name ":" type [ "=" value ] } ")" ] block
+page       = "page" [ text ] block
+element    = name { style-name } [ text ] [ block ]
+use        = Name [ "(" { name ":" value } ")" ] [ block ]
+block      = "{" { property | element | use | when | "slot" } "}"
+property   = name ":" value { value }
+when       = "when" test { "and" test } block [ "else" ( block | when ) ]
+test       = [ "not" ] name [ ( "<" | "<=" | ">" | ">=" | "==" | "!=" ) value ]
+value      = number | number "u" | number "%" | name | color | text | "{" name "}"
+```
+
+Items end at the end of a line, or at `;`. Names use letters, digits, `_` and `-`. A name that starts with a capital letter is a component.
+
+## 2. Values
+
+| Written | Means |
+| --- | --- |
+| `16` | 16 points. A point is the same apparent size on every screen density |
+| `4u` | 4 steps of the GC UI spacing scale, 16 points. The steps are 0 1 2 3 4 5 6 8 10 12 16. Others get a warning |
+| `50%` | A share of the room the parent offers |
+| `accent` | A name. What it can be depends on the property |
+| `#166b4b` | A color with 3, 6 or 8 digits. The last two of 8 are how solid it is |
+| `"text"` | Text on one line. `\n` `\"` `\\` `\{` and `\}` stand for a new line, a quote, a backslash and braces |
+| `{name}` | A component's parameter, in a value or inside text. A bare name is never a parameter |
+
+There are no other units.
+
+## 3. Which value applies
+
+This is the whole rule: **properties are read in order, and the last one with a name wins.**
+
+1. The element's defaults from GC UI
+2. The styles named after the element, in the order they are named
+3. The element's own block, top to bottom, including the parts of `when` that hold
+
+There are no selectors, no specificity and no `important`. Only two things pass from a parent to what is inside it: the text color and the background it is read against.
+
+## 4. Elements
+
+Each element says what something **is**. `flow` and the other properties say how it looks, so changing the look never changes the meaning.
+
+| Elements | Meaning |
+| --- | --- |
+| `page` | A whole page. Its text is the title |
+| `main` `nav` `header` `footer` `aside` | Landmarks that people can jump between |
+| `section` | A part of a page. It is a landmark if it has a `label` |
+| `form` `list` `item` | A form, a list and one entry in it |
+| `column` `row` `stack` `grid` | Arrangement only, with no meaning of its own |
+| `heading` `text` `link` `badge` | Words. A heading has a `level` from 1 to 6 |
+| `button` `field` `toggle` | Things to press, fill in and switch |
+| `meter` `image` `icon` | An amount from 0 to 100, a picture and a small sign |
+| `divider` `space` | A line, and room that takes up what is left |
+
+An icon is decorative unless it has a `label`. In 0.1 an image is drawn as a panel with its description; packaged pictures come later.
+
+## 5. Properties
+
+| Property | Works on | What it does |
+| --- | --- | --- |
+| `width` | every element | Fill, hug, points or % |
+| `height` | every element | Fill, hug, points or %. fill always works |
+| `min-width` | every element | Never narrower than this |
+| `max-width` | every element | Never wider than this |
+| `min-height` | every element | Never shorter than this |
+| `max-height` | every element | Never taller than this |
+| `pad` | every element | Space inside: all, or vertical horizontal, or top right bottom left |
+| `gap` | elements that hold others | Space between the parts |
+| `flow` | elements that hold others | Column, row, stack or grid |
+| `align` | every element | Where the content sits: start center end, top middle bottom, or spread |
+| `place` | every element | Where this element sits inside its parent |
+| `wrap` | elements that hold others | A row goes on to a new line when it is full |
+| `columns` | elements that hold others | A number, or `fit 240` for as many as there is room for |
+| `span` | every element | How many grid columns to take |
+| `fill` | every element | Background color. Text on it gets the matching ink by itself |
+| `color` | every element | Text and icon color |
+| `stroke` | every element | Outline: a width and a color |
+| `radius` | every element | Corner rounding: sm md lg xl full, or points |
+| `shadow` | every element | 0 to 4, from GC UI elevation |
+| `size` | `heading`, `text`, `link`, `badge`, `button`, `icon` | Display title section heading body support label, or points |
+| `weight` | `heading`, `text`, `link` | Regular or semibold |
+| `lines` | `heading`, `text`, `link` | Most lines to show before shortening with … |
+| `level` | `heading` | 1 to 6, its place in the outline |
+| `label` | every element | The name that assistive technology reads |
+| `decorative` | `image`, `icon` | Says nothing, so assistive technology skips it |
+| `alt` | `image` | What the picture shows |
+| `action` | `button`, `toggle`, `field`, `form`, `item` | The name of what the host app should do |
+| `to` | `link`, `item` | Where a link leads |
+| `look` | `button` | Primary, secondary, quiet or danger |
+| `icon` | `button`, `badge` | A GC UI icon shown with the text |
+| `name` | `icon` | A GC UI icon |
+| `value` | `field`, `meter` | Text in a field, or 0 to 100 on a meter |
+| `hint` | `field` | Example shown while a field is empty |
+| `on` | `toggle` | Whether it starts switched on |
+| `disabled` | `button`, `field`, `toggle` | Visible, but can't be used |
+| `tone` | `badge`, `meter` | Neutral accent positive warning negative |
+| `source` | `image` | The name of a packaged picture |
+| `lang` | `page`, `text`, `section` | Language, such as en or es-MX |
+| `id` | every element | A name that tests and host apps can rely on |
+
+## 6. Layout
+
+**Width goes from the outside in.** In a column, stack or grid, most elements take the full width. Buttons, badges, icons, links and images take what they need. In a row, everything takes what it needs, except fields, meters and `space`, which fill. `width` changes that.
+
+In a row, fixed parts and parts that hug their content are placed first. Parts that `fill` share the rest evenly, but none goes below its longest word. If there is too little room, the parts that hug give way, each in proportion to how far it can still shrink.
+
+**Height goes from the inside out.** An element is as tall as its content unless told otherwise. `height: fill` takes what is left:
+
+- in a page, down to the bottom of the window
+- in a column, what the other parts leave over, shared evenly
+- in a row, the height of the tallest part
+
+This works at any depth. The parents need no height of their own if they also fill.
+
+**`align` uses the screen's axes.** `start center end` go across, and `top middle bottom` go down, whatever the flow is. `spread` puts the extra room between the parts. Rows place their parts in the middle by default, and everything else starts at the top. `place` does the same for one element inside its parent.
+
+**A grid** has a fixed number of `columns`, or `columns: fit 240` for as many columns of at least 240 points as there is room for. Cells in one line are equally tall.
+
+**There are no margins.** Space belongs to the parent: `gap` between parts, and `pad` around them.
+
+## 7. Conditions
+
+`when` can test:
+
+- `width`: the room the parent offers this element. It never depends on what the element does with it, so a condition can't contradict itself
+- `page-width`: the width of the page
+- `dark` and `light`
+- a component's parameter
+
+`compact`, `medium` and `expanded` are the GC UI breakpoints 600, 900 and 1200.
+
+## 8. Theme
+
+`accent` is `neutral`, `iris`, `lagoon`, `ember` or `moss`, or any color. Every other entry in `theme` adds a color with a value for light and one for dark: `hero: #0b3b45 | #0e2f37`.
+
+`fill` with a GC UI color also sets the ink that belongs on it. With any other solid color, USML picks an ink with a contrast of at least 4.5. A later `color` replaces it.
+
+## 9. Components
+
+```text
+component Row(name: text, state: text, tone: word = positive) {
+  item {
+    text "{name}" { width: fill }
+    badge "{state}" { tone: {tone} }
+    slot
+  }
+}
+
+Row(name: "Drive", state: "Running")
+```
+
+Parameters are `text`, `number`, `color`, `yesno` or `word`. A parameter without a default is required. What is written in the block of a use goes where `slot` is. A component can't contain itself, and a page can't grow past 20,000 elements.
+
+## 10. What the checker refuses
+
+Errors stop a page from being drawn. Warnings do not.
+
+| Code | Level | Reason |
+| --- | --- | --- |
+| `syntax` `element` `property` `value` `color` `style` `component` `name` `condition` | error | The file can't be read as meant |
+| `contrast` | error | Text below 4.5 to 1, or 3 to 1 when large, following WCAG 2.2 |
+| `alt` | error | An image with neither `alt` nor `decorative: yes` |
+| `name` | error | A page, button, link, field, toggle or meter without a name |
+| `id` | error | The same `id` on two lines |
+| `size` | error | The page is too large or takes too long to lay out |
+| `overflow` `tight` | warning | Content does not fit, or a word is broken, at one of the widths checked |
+| `outline` | warning | A heading skips a level |
+| `target` | warning | Something to press is smaller than 44 by 44 points |
+| `lang` `action` `scale` `small-text` `glyph` `unused` | warning | Likely mistakes |
+
+Passing these checks does not make a page accessible. It removes common mistakes; people still have to test it.
+
+## 11. Safety
+
+A USML file is data. It can't run code, open a file, reach a network or read the time. `action` names something the host application may do; the host decides whether to do it.
+
+## 12. Known limits of 0.1
+
+- Pages can't be interacted with. There is no scrolling, focus, typing or state
+- Latin letters and common symbols only. No right-to-left text, no text shaping, no kerning
+- Text can't change style in the middle of a sentence
+- No lists of data, tables, charts, animation or packaged pictures
+- One built-in font family

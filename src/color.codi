@@ -1,0 +1,71 @@
+// Color arithmetic: mixing, and the contrast rule from WCAG 2.2.
+use gcui
+use syntax
+
+fn channel(c: Int, shift: Int) -> Int = (c >> shift) & 255
+// `amount` of a over b, from 0.0 to 1.0.
+pub fn mix(a: Int, b: Int, amount: Float) -> Int {
+    var out = 0
+    for s in [24, 16, 8] { out += syntax.round(to_float(channel(a, s)) * amount + to_float(channel(b, s)) * (1.0 - amount)) << s }
+    return out + 255
+}
+pub fn over(a: Int, b: Int) -> Int = if a & 255 == 255 { a } else { mix(a, b, to_float(a & 255) / 255.0) }
+
+// x to the power 2.4: x squared, times the fifth root of x squared.
+fn curve(x: Float) -> Float {
+    if x <= 0.0 { return 0.0 }
+    let s = x * x
+    var r = 1.0
+    for i in 0..60 {
+        let q = r * r * r * r
+        r = (4.0 * r + s / q) / 5.0
+    }
+    return s * r
+}
+fn linear(c: Int) -> Float {
+    let v = to_float(c) / 255.0
+    return if v <= 0.04045 { v / 12.92 } else { curve((v + 0.055) / 1.055) }
+}
+pub fn luminance(c: Int) -> Float = 0.2126 * linear(channel(c, 24)) + 0.7152 * linear(channel(c, 16)) + 0.0722 * linear(channel(c, 8))
+pub fn contrast(a: Int, b: Int) -> Float {
+    let x = luminance(a) + 0.05
+    let y = luminance(b) + 0.05
+    return if x > y { x / y } else { y / x }
+}
+// Text that reads well on any color. Pure black or white always reaches 4.5, so the third choice can't fail.
+pub fn ink_on(fill: Int) -> Int {
+    if contrast(538976511, fill) >= 4.5 { return 538976511 }
+    return if contrast(4294967295, fill) >= 4.5 { 4294967295 } else { 255 }
+}
+
+// A color by name: the theme's own colors first, then GC UI's. -1 if there is none.
+pub fn named(f: syntax.File, name: Text, dark: Bool) -> Int {
+    for c in f.colors { if c.name == name { return if dark { c.dark } else { c.light } } }
+    let s = gcui.semantic(name, dark)
+    if s >= 0 { return s }
+    if not f.accent.starts_with("#") { return gcui.accent(f.accent, name, dark) }
+    let own = from_hex(f.accent)
+    return match name {
+        "accent" => own
+        "on-accent" => ink_on(own)
+        "accent-soft" => mix(own, gcui.semantic("surface", dark), if dark { 0.3 } else { 0.16 })
+        "on-accent-soft" => gcui.semantic("text", dark)
+        _ => -1
+    }
+}
+fn from_hex(t: Text) -> Int {
+    var v = 0
+    for i in 1..t.len { v = v * 16 + "0123456789abcdef".find(t.slice(i, i + 1)) }
+    return if t.len == 7 { v * 256 + 255 } else { v }
+}
+// The ink that belongs with a fill. This is why `fill: accent` never needs a second line for its text.
+pub fn pair(name: Text) -> Text = match name {
+    "accent" => "on-accent"
+    "accent-soft" => "on-accent-soft"
+    "positive" => "on-positive"
+    "warning" => "on-warning"
+    "negative" => "on-negative"
+    "brand" => "on-brand"
+    "brand-container" => "on-brand-container"
+    _ => if ["canvas", "surface", "surface-tonal", "lens-fill", "lens-solid"].contains(name) { "text" } else { "" }
+}

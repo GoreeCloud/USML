@@ -1,0 +1,17 @@
+name: USML
+on: { pull_request: {}, push: { branches: [main] } }
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # The Codi compiler, at a fixed revision.
+      - uses: actions/checkout@v4
+        with: { repository: GoreeCloud/codi, ref: b6a2cc7652de42ed93afdef97ce5d29a0a2144a5, path: codi }
+      - run: sudo apt-get update && sudo apt-get install -y clang lld
+      - run: cargo build --release --locked
+        working-directory: codi
+      - run: tests/run.sh
+        env: { CODI: codi/target/release/codi }

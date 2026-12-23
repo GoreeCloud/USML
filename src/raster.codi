@@ -1,0 +1,252 @@
+// Paints a scene into pixels. Edges are smoothed by working out how much of each pixel a shape covers.
+use fonts
+use icondata
+use scene
+use syntax
+
+pub struct Image { pub w: Int, pub h: Int, pub px: List[Int] }
+struct Cover { x: Int, y: Int, w: Int, h: Int, a: List[Float] }
+
+fn more(a: Float, b: Float) -> Float = if a > b { a } else { b }
+fn less(a: Float, b: Float) -> Float = if a < b { a } else { b }
+fn floor(v: Float) -> Int { let n = to_int(v); return if to_float(n) > v { n - 1 } else { n } }
+fn ceil(v: Float) -> Int = -floor(-v)
+fn clip(n: Int, low: Int, high: Int) -> Int = if n < low { low } else if n > high { high } else { n }
+
+fn blend(var m: Image, i: Int, c: Int, amount: Float) {
+    let a = syntax.round(amount * to_float(c & 255))
+    if a <= 0 { return }
+    if a >= 255 { m.px[i] = c >> 8; return }
+    let old = m.px[i]
+    let b = 255 - a
+    let r = ((c >> 24) * a + (old >> 16) * b + 127) / 255
+    let g = (((c >> 16) & 255) * a + ((old >> 8) & 255) * b + 127) / 255
+    let v = (((c >> 8) & 255) * a + (old & 255) * b + 127) / 255
+    m.px[i] = (r << 16) + (g << 8) + v
+}
+// How far a point lies outside a rounded rectangle. Negative inside.
+fn outside(px: Float, py: Float, x0: Float, y0: Float, x1: Float, y1: Float, r: Float) -> Float {
+    let hw = (x1 - x0) / 2.0
+    let hh = (y1 - y0) / 2.0
+    let dx = px - x0 - hw
+    let dy = py - y0 - hh
+    let qx = (if dx < 0.0 { -dx } else { dx }) - hw + r
+    let qy = (if dy < 0.0 { -dy } else { dy }) - hh + r
+    let ox = more(qx, 0.0)
+    let oy = more(qy, 0.0)
+    return (if ox == 0.0 or oy == 0.0 { ox + oy } else { sqrt(ox * ox + oy * oy) }) + less(more(qx, qy), 0.0) - r
+}
+fn panel(var m: Image, x: Float, y: Float, w: Float, h: Float, radius: Float, c: Int, ring: Float) {
+    // Straight edges land on whole pixels, so they stay crisp.
+    let x0 = to_float(syntax.round(x))
+    let y0 = to_float(syntax.round(y))
+    let x1 = more(x0 + 1.0, to_float(syntax.round(x + w)))
+    let y1 = more(y0 + 1.0, to_float(syntax.round(y + h)))
+    let r = less(radius, less(x1 - x0, y1 - y0) / 2.0)
+    let from = clip(to_int(x0), 0, m.w)
+    let to = clip(to_int(x1), 0, m.w)
+    for j in clip(to_int(y0), 0, m.h)..clip(to_int(y1), 0, m.h) {
+        let py = to_float(j) + 0.5
+        let flat = py > y0 + r and py < y1 - r
+        for i in from..to {
+            let px = to_float(i) + 0.5
+            if ring == 0.0 {
+                if flat or (px > x0 + r and px < x1 - r) { blend(var m, j * m.w + i, c, 1.0) } else { blend(var m, j * m.w + i, c, less(1.0, 0.5 - outside(px, py, x0, y0, x1, y1, r))) }
+                continue
+            }
+            if px > x0 + r + ring and px < x1 - r - ring and py > y0 + ring + 1.0 and py < y1 - ring - 1.0 { continue }
+            let d = outside(px, py, x0, y0, x1, y1, r)
+            blend(var m, j * m.w + i, c, less(1.0, 0.5 - d) - more(0.0, less(1.0, 0.5 - d - ring)))
+        }
+    }
+}
+fn shadow(var m: Image, o: scene.Op, k: Float) {
+    // GC UI elevation: drop, blur and strength.
+    let level = to_int(o.width)
+    let drop = [3.0, 10.0, 20.0, 28.0][level - 1] * k
+    let blur = [12.0, 32.0, 56.0, 72.0][level - 1] * k
+    let strength = [0.07, 0.13, 0.2, 0.25][level - 1]
+    let x0 = o.x * k
+    let y0 = o.y * k + drop
+    let x1 = x0 + o.w * k
+    let y1 = y0 + o.h * k
+    let r = less(more(o.r * k, blur / 3.0), less(x1 - x0, y1 - y0) / 2.0)
+    for j in clip(floor(y0 - blur), 0, m.h)..clip(ceil(y1 + blur), 0, m.h) {
+        for i in clip(floor(x0 - blur), 0, m.w)..clip(ceil(x1 + blur), 0, m.w) {
+            let t = (blur / 2.0 - outside(to_float(i) + 0.5, to_float(j) + 0.5, x0, y0, x1, y1, r)) / blur
+            if t <= 0.0 { continue }
+            let s = if t >= 1.0 { 1.0 } else { t * t * (3.0 - 2.0 * t) }
+            blend(var m, j * m.w + i, 255, s * strength)
+        }
+    }
+}
+// Adds one edge of an outline to a coverage buffer, as signed area per pixel.
+fn edge(var c: Cover, ax: Float, ay: Float, bx: Float, by: Float) {
+    if ay == by { return }
+    let turn = if ay < by { 1.0 } else { -1.0 }
+    let x0 = if ay < by { ax } else { bx }
+    let y0 = if ay < by { ay } else { by }
+    let x1 = if ay < by { bx } else { ax }
+    let y1 = if ay < by { by } else { ay }
+    let slope = (x1 - x0) / (y1 - y0)
+    var x = x0
+    for j in clip(floor(y0), 0, c.h)..clip(ceil(y1), 0, c.h) {
+        let start = j * c.w
+        let dy = less(to_float(j + 1), y1) - more(to_float(j), y0)
+        let next = x + slope * dy
+        let d = dy * turn
+        let a = less(x, next)
+        let b = more(x, next)
+        let ai = floor(a)
+        let bi = ceil(b)
+        if bi <= ai + 1 {
+            let mid = (x + next) * 0.5 - to_float(ai)
+            c.a[start + ai] += d - d * mid
+            c.a[start + ai + 1] += d * mid
+        } else {
+            let s = 1.0 / (b - a)
+            let af = a - to_float(ai)
+            let first = 0.5 * s * (1.0 - af) * (1.0 - af)
+            let bf = b - to_float(bi) + 1.0
+            let last = 0.5 * s * bf * bf
+            c.a[start + ai] += d * first
+            if bi == ai + 2 { c.a[start + ai + 1] += d * (1.0 - first - last) } else {
+                let second = s * (1.5 - af)
+                c.a[start + ai + 1] += d * (second - first)
+                for i in ai + 2..bi - 1 { c.a[start + i] += d * s }
+                c.a[start + bi - 1] += d * (1.0 - second - to_float(bi - ai - 3) * s - last)
+            }
+            c.a[start + bi] += d * last
+        }
+        x = next
+    }
+}
+fn number(data: Text, var at: Int) -> Float {
+    while data.byte(at) == 32 { at += 1 }
+    let minus = data.byte(at) == 45
+    if minus { at += 1 }
+    var v = 0
+    while at < data.len and data.byte(at) >= 48 and data.byte(at) <= 57 { v = v * 10 + data.byte(at) - 48; at += 1 }
+    return to_float(if minus { -v } else { v })
+}
+fn glyph(var m: Image, face: fonts.Face, g: fonts.Glyph, x: Float, base: Float, size: Float, color: Int) {
+    let k = size / fonts.EM
+    let left = floor(x - size * 0.25)
+    let top = floor(base - size * 1.25)
+    let w = ceil(g.advance * k + size * 0.5) + 3
+    let h = ceil(size * 1.65) + 2
+    var c = Cover { x: left, y: top, w: w, h: h, a: [0.0; w * h] }
+    let ox = x - to_float(left)
+    let oy = base - to_float(top)
+    var px = 0.0
+    var py = 0.0
+    var sx = 0.0
+    var sy = 0.0
+    var at = g.from
+    while at < g.to {
+        let what = face.data.byte(at)
+        at += 1
+        if what == 90 { edge(var c, px, py, sx, sy); px = sx; py = sy; continue }
+        let ax = ox + number(face.data, var at) * k
+        let ay = oy - number(face.data, var at) * k
+        if what == 77 { px = ax; py = ay; sx = ax; sy = ay; continue }
+        if what == 76 { edge(var c, px, py, ax, ay); px = ax; py = ay; continue }
+        let bx = ox + number(face.data, var at) * k
+        let by = oy - number(face.data, var at) * k
+        let ex = ox + number(face.data, var at) * k
+        let ey = oy - number(face.data, var at) * k
+        let steps = if size > 40.0 { 12 } else { 6 }
+        let zx = px
+        let zy = py
+        for i in 1..steps + 1 {
+            let t = to_float(i) / to_float(steps)
+            let u = 1.0 - t
+            let p0 = u * u * u
+            let p1 = 3.0 * u * u * t
+            let p2 = 3.0 * u * t * t
+            let p3 = t * t * t
+            let nx = p0 * zx + p1 * ax + p2 * bx + p3 * ex
+            let ny = p0 * zy + p1 * ay + p2 * by + p3 * ey
+            edge(var c, px, py, nx, ny)
+            px = nx
+            py = ny
+        }
+    }
+    for j in 0..h {
+        var sum = 0.0
+        if top + j < 0 or top + j >= m.h { continue }
+        for i in 0..w {
+            sum += c.a[j * w + i]
+            let a = if sum < 0.0 { -sum } else { sum }
+            if a > 0.003 and left + i >= 0 and left + i < m.w { blend(var m, (top + j) * m.w + left + i, color, less(a, 1.0)) }
+        }
+    }
+}
+fn words(var m: Image, f: fonts.Fonts, o: scene.Op, k: Float) {
+    let face = f.faces[o.face]
+    var x = o.x * k
+    let base = to_float(syntax.round(o.y * k))
+    for code in fonts.codes(o.text) {
+        match face.glyphs.get(code) {
+            Some(g) => { if g.to > g.from { glyph(var m, face, g, x, base, o.r * k, o.color) } }
+            None => panel(var m, x + o.r * k * 0.06, base - o.r * k * 0.7, o.r * k * 0.48, o.r * k * 0.7, 2.0 * k, o.color, k)
+        }
+        x += (fonts.advance(f, o.face, code) * o.r / fonts.EM + fonts.tracking(o.r)) * k
+    }
+}
+struct Stroke { ax: Float, ay: Float, bx: Float, by: Float }
+// The lines of an icon, on its 24 by 24 grid.
+pub fn strokes(name: Text) -> List[List[Float]] {
+    var out: List[List[Float]] = []
+    for row in icondata.ICONS.split("\n") {
+        if not row.starts_with(name + ":") { continue }
+        for l in row.slice(name.len + 1, row.len).split(";") {
+            var line: List[Float] = []
+            var at = 0
+            while at < l.len { line.push(number(l, var at) / 100.0) }
+            out.push(line)
+        }
+    }
+    return out
+}
+fn icon(var m: Image, o: scene.Op, k: Float) {
+    let s = o.w * k / 24.0
+    var all: List[Stroke] = []
+    for l in strokes(o.text) {
+        var i = 0
+        while i + 3 < l.len { all.push(Stroke { ax: o.x * k + l[i] * s, ay: o.y * k + l[i + 1] * s, bx: o.x * k + l[i + 2] * s, by: o.y * k + l[i + 3] * s }); i += 2 }
+    }
+    let half = more(o.width * k, 1.2) / 2.0
+    for j in clip(floor(o.y * k) - 1, 0, m.h)..clip(ceil((o.y + o.h) * k) + 1, 0, m.h) {
+        for i in clip(floor(o.x * k) - 1, 0, m.w)..clip(ceil((o.x + o.w) * k) + 1, 0, m.w) {
+            let px = to_float(i) + 0.5
+            let py = to_float(j) + 0.5
+            var near = 1000000.0
+            for t in all {
+                let vx = t.bx - t.ax
+                let vy = t.by - t.ay
+                let len = vx * vx + vy * vy
+                let along = if len == 0.0 { 0.0 } else { more(0.0, less(1.0, ((px - t.ax) * vx + (py - t.ay) * vy) / len)) }
+                let dx = px - t.ax - along * vx
+                let dy = py - t.ay - along * vy
+                near = less(near, dx * dx + dy * dy)
+            }
+            if near < (half + 1.0) * (half + 1.0) { blend(var m, j * m.w + i, o.color, less(1.0, more(0.0, half + 0.5 - sqrt(near)))) }
+        }
+    }
+}
+pub fn paint(s: scene.Scene, f: fonts.Fonts, k: Float) -> Image {
+    let w = ceil(s.w * k)
+    let h = ceil(s.h * k)
+    var m = Image { w: w, h: h, px: [0; w * h] }
+    for o in s.ops {
+        match o.kind {
+            Panel => panel(var m, o.x * k, o.y * k, o.w * k, o.h * k, o.r * k, o.color, 0.0)
+            Ring => panel(var m, o.x * k, o.y * k, o.w * k, o.h * k, o.r * k, o.color, more(1.0, o.width * k))
+            Shadow => shadow(var m, o, k)
+            Words => words(var m, f, o, k)
+            Icon => icon(var m, o, k)
+        }
+    }
+    return m
+}

@@ -1,0 +1,62 @@
+// Every element and property in USML 0.1. One table, so the checker, the editor help and the documents agree.
+
+pub const CONTAINERS = "page,column,row,stack,grid,section,nav,main,aside,header,footer,form,list,item"
+pub const LEAVES = "heading,text,link,button,field,toggle,badge,meter,image,icon,divider,space"
+
+pub fn is_container(kind: Text) -> Bool = CONTAINERS.split(",").contains(kind)
+pub fn is_element(kind: Text) -> Bool = is_container(kind) or LEAVES.split(",").contains(kind)
+pub fn elements() -> List[Text] = "{CONTAINERS},{LEAVES}".split(",")
+
+// name | what it takes | elements it fits, or `any`, `boxes` (containers) and `words` (elements that show text) | what it does
+fn table() -> List[Text] = [
+    "width|size|any|fill, hug, points or %",
+    "height|size|any|fill, hug, points or %. fill always works",
+    "min-width|length|any|never narrower than this",
+    "max-width|length|any|never wider than this",
+    "min-height|length|any|never shorter than this",
+    "max-height|length|any|never taller than this",
+    "pad|sides|any|space inside: all, or vertical horizontal, or top right bottom left",
+    "gap|length|boxes|space between the parts",
+    "flow|flow|boxes|column, row, stack or grid",
+    "align|align|any|where the content sits: start center end, top middle bottom, or spread",
+    "place|align|any|where this element sits inside its parent",
+    "wrap|yesno|boxes|a row goes on to a new line when it is full",
+    "columns|columns|boxes|a number, or `fit 240` for as many as there is room for",
+    "span|count|any|how many grid columns to take",
+    "fill|color|any|background color. Text on it gets the matching ink by itself",
+    "color|color|any|text and icon color",
+    "stroke|stroke|any|outline: a width and a color",
+    "radius|radius|any|corner rounding: sm md lg xl full, or points",
+    "shadow|count|any|0 to 4, from GC UI elevation",
+    "size|type|heading,text,link,badge,button,icon|display title section heading body support label, or points",
+    "weight|weight|heading,text,link|regular or semibold",
+    "lines|count|heading,text,link|most lines to show before shortening with …",
+    "level|count|heading|1 to 6, its place in the outline",
+    "label|text|any|the name that assistive technology reads",
+    "decorative|yesno|image,icon|says nothing, so assistive technology skips it",
+    "alt|text|image|what the picture shows",
+    "action|word|button,toggle,field,form,item|the name of what the host app should do",
+    "to|text|link,item|where a link leads",
+    "look|look|button|primary, secondary, quiet or danger",
+    "icon|word|button,badge|a GC UI icon shown with the text",
+    "name|word|icon|a GC UI icon",
+    "value|value|field,meter|text in a field, or 0 to 100 on a meter",
+    "hint|text|field|example shown while a field is empty",
+    "on|yesno|toggle|whether it starts switched on",
+    "disabled|yesno|button,field,toggle|visible, but can't be used",
+    "tone|tone|badge,meter|neutral accent positive warning negative",
+    "source|text|image|the name of a packaged picture",
+    "lang|text|page,text,section|language, such as en or es-MX",
+    "id|word|any|a name that tests and host apps can rely on",
+]
+
+pub struct Rule { pub name: Text, pub takes: Text, pub fits: Text, pub does: Text }
+pub fn rules() -> List[Rule] {
+    var out: List[Rule] = []
+    for l in table() {
+        let p = l.split("|")
+        out.push(Rule { name: p[0], takes: p[1], fits: p[2], does: p[3] })
+    }
+    return out
+}
+pub fn fits(r: Rule, kind: Text) -> Bool = r.fits == "any" or (r.fits == "boxes" and is_container(kind)) or r.fits.split(",").contains(kind)

@@ -1,0 +1,54 @@
+// Writes a scene as SVG, for print and for anything that wants shapes in place of pixels. Text becomes outlines.
+use fonts
+use raster
+use scene
+use syntax
+
+fn n(v: Float) -> Text = syntax.number(v)
+fn paint(c: Int) -> Text = "{syntax.hex(c - (c & 255) + 255)}\"{if c & 255 == 255 { "" } else { " fill-opacity=\"{n(to_float(c & 255) / 255.0)}\"" }}"
+fn less(a: Float, b: Float) -> Float = if a < b { a } else { b }
+fn safe(t: Text) -> Text = t.split("&").join("&amp;").split("<").join("&lt;").split("\"").join("&quot;")
+
+pub fn write(s: scene.Scene, f: fonts.Fonts, title: Text) -> Text {
+    var out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{n(s.w)}\" height=\"{n(s.h)}\" viewBox=\"0 0 {n(s.w)} {n(s.h)}\" role=\"img\"><title>{safe(title)}</title>\n"
+    out += "<defs>"
+    for l in 1..5 { out += "<filter id=\"e{l}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"{[6, 16, 28, 36][l - 1]}\"/></filter>" }
+    out += "</defs>\n"
+    for o in s.ops {
+        let r = less(o.r, less(o.w, o.h) / 2.0)
+        match o.kind {
+            Panel => out += "<rect x=\"{n(o.x)}\" y=\"{n(o.y)}\" width=\"{n(o.w)}\" height=\"{n(o.h)}\" rx=\"{n(r)}\" fill=\"{paint(o.color)}/>\n"
+            Ring => {
+                let h = o.width / 2.0
+                out += "<rect x=\"{n(o.x + h)}\" y=\"{n(o.y + h)}\" width=\"{n(o.w - o.width)}\" height=\"{n(o.h - o.width)}\" rx=\"{n(r - h)}\" fill=\"none\" stroke=\"{syntax.hex(o.color)}\" stroke-width=\"{n(o.width)}\"/>\n"
+            }
+            Shadow => {
+                let l = to_int(o.width)
+                out += "<rect x=\"{n(o.x)}\" y=\"{n(o.y + [3.0, 10.0, 20.0, 28.0][l - 1])}\" width=\"{n(o.w)}\" height=\"{n(o.h)}\" rx=\"{n(r)}\" fill-opacity=\"{n([0.07, 0.13, 0.2, 0.25][l - 1])}\" filter=\"url(#e{l})\"/>\n"
+            }
+            Words => {
+                let face = f.faces[o.face]
+                let k = o.r / fonts.EM
+                var x = o.x
+                out += "<g fill=\"{paint(o.color)} aria-label=\"{safe(o.text)}\">"
+                for code in fonts.codes(o.text) {
+                    match face.glyphs.get(code) {
+                        Some(g) => { if g.to > g.from { out += "<path transform=\"translate({n(x)} {n(o.y)}) scale({k} -{k})\" d=\"{face.data.slice(g.from, g.to)}\"/>" } }
+                        None => {}
+                    }
+                    x += fonts.advance(f, o.face, code) * k + fonts.tracking(o.r)
+                }
+                out += "</g>\n"
+            }
+            Icon => {
+                var d = ""
+                for l in raster.strokes(o.text) {
+                    var i = 0
+                    while i + 1 < l.len { d += "{if i == 0 { "M" } else { "L" }}{n(l[i])} {n(l[i + 1])}"; i += 2 }
+                }
+                out += "<path transform=\"translate({n(o.x)} {n(o.y)}) scale({n(o.w / 24.0)})\" d=\"{d}\" fill=\"none\" stroke=\"{syntax.hex(o.color)}\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n"
+            }
+        }
+    }
+    return out + "</svg>\n"
+}

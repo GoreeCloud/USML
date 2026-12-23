@@ -1,0 +1,133 @@
+// The `usml` command.
+use std.json
+use catalog
+use engine
+use fonts
+use gcui
+use png
+use raster
+use scene
+use svg
+use syntax
+
+const VERSION = "0.1.0-dev.1"
+const HELP = "usage: usml <command>\n\n  check <file>             find mistakes, at three widths and in both themes\n  render <file> -o <out>   draw a page as .png or .svg\n  outline <file>           the page as assistive technology reads it\n  why <file> <line>        where each property on a line came from\n  catalog                  every element and property\n  version\n\noptions for check, render, outline and why:\n  --width <n>     page width in points (default 1200)\n  --height <n>    window height in points (default 800)\n  --theme dark    use the dark theme (default light)\n  --accent <name> replace the file's accent\n  --page <n>      which page, counting from 1\n  --scale <n>     pixels for each point, 1 to 4 (render only, default 2)\n\nReads the file you name and writes only the file after -o. Never uses the network."
+
+fn option(a: List[Text], name: Text, usual: Text) -> Text! {
+    for i in 0..a.len { if a[i] == name { if i + 1 < a.len { return a[i + 1] }; fail "`{name}` needs a value after it" } }
+    return usual
+}
+fn amount(a: List[Text], name: Text, usual: Int, low: Int, high: Int) -> Int! {
+    let n = (try option(a, name, "{usual}")).parse_int() catch -1
+    if n < low or n > high { fail "`{name}` is a whole number from {low} to {high}" }
+    return n
+}
+fn known(a: List[Text]) -> ! {
+    var i = 0
+    while i < a.len {
+        if a[i].starts_with("-") {
+            if not ["--width", "--height", "--theme", "--accent", "--page", "--scale", "-o"].contains(a[i]) { fail "there is no option `{a[i]}`; see `usml help`" }
+            i += 1
+        }
+        i += 1
+    }
+}
+fn view(a: List[Text]) -> engine.View! {
+    let theme = try option(a, "--theme", "light")
+    if theme != "light" and theme != "dark" { fail "`--theme` is light or dark" }
+    return engine.View { width: to_float(try amount(a, "--width", 1200, 160, 4000)), height: to_float(try amount(a, "--height", 800, 1, 8000)), dark: theme == "dark", accent: try option(a, "--accent", ""), page: (try amount(a, "--page", 1, 1, 999)) - 1 }
+}
+// Raw bytes as Text. JSON has a spelling for bytes that are not valid text, which is the only public way to make them.
+fn bytes(data: List[Int]) -> Text! {
+    var table: List[Text] = []
+    for i in 0..256 {
+        let h = "0123456789abcdef"
+        let two = h.slice(i / 16, i / 16 + 1) + h.slice(i % 16, i % 16 + 1)
+        match try json.parse("\"\\u{if i < 128 { "00" } else { "dc" }}{two}\"") { Text(t) => table.push(t), _ => {} }
+    }
+    var out = ""
+    for b in data { out += table[b] }
+    return out
+}
+fn report(all: List[syntax.Issue], src: Text, path: Text) uses io { for i in all { print_error(engine.explain(i, src, path)) } }
+fn merge(var into: List[syntax.Issue], more: List[syntax.Issue]) { for i in more { syntax.note(var into, i.level, i.code, i.at, i.text, i.help) } }
+
+fn check(path: Text, src: Text, a: List[Text]) -> Int! uses io {
+    let f = fonts.load()
+    var all: List[syntax.Issue] = []
+    var pages = 1
+    var v = try view(a)
+    let widths = if a.contains("--width") { [v.width] } else { [360.0, 768.0, 1200.0] }
+    var n = 0
+    while n < pages {
+        v.page = n
+        for w in widths {
+            for dark in [false, true] {
+                v.width = w
+                v.dark = dark
+                let r = engine.run(src, v, f)
+                pages = r.pages.len
+                merge(var all, r.issues)
+            }
+        }
+        n += 1
+    }
+    let sorted = all.sorted_by(fn(x, y) = x.at.line < y.at.line)
+    report(sorted, src, path)
+    let bad = engine.errors(sorted)
+    print("{path}: {bad} error(s), {sorted.len - bad} warning(s), {pages} page(s), checked at {widths.map(syntax.number).join(", ")} points in light and dark")
+    return if bad > 0 { 1 } else { 0 }
+}
+fn render(path: Text, src: Text, a: List[Text]) -> Int! uses io, fs.write {
+    let out = try option(a, "-o", "")
+    if not (out.ends_with(".png") or out.ends_with(".svg")) { fail "say where to draw it: -o page.png or -o page.svg" }
+    let v = try view(a)
+    let k = try amount(a, "--scale", 2, 1, 4)
+    let r = engine.run(src, v, fonts.load())
+    report(r.issues, src, path)
+    if engine.errors(r.issues) > 0 { fail "nothing was drawn, because the file has errors" }
+    if v.page >= r.pages.len { fail "the file has {r.pages.len} page(s)" }
+    if r.scene.h * to_float(k) > 30000.0 { fail "the page is too tall to draw at this scale" }
+    if out.ends_with(".svg") { try write_file(out, svg.write(r.scene, r.fonts, r.pages[v.page])) } else { try write_file(out, try bytes(png.encode(raster.paint(r.scene, r.fonts, to_float(k))))) }
+    print("drew {out}: {syntax.number(r.scene.w)} by {syntax.number(r.scene.h)} points, {r.scene.ops.len} shapes")
+    return 0
+}
+fn list() -> Text {
+    var out = "Elements that hold others: {catalog.CONTAINERS.split(",").join(", ")}\nOther elements: {catalog.LEAVES.split(",").join(", ")}\nColors: {gcui.COLORS.split(",").join(", ")}\nTokens: {gcui.SOURCE}\n\n"
+    for r in catalog.rules() { out += "{r.name} ({r.takes}; {if r.fits == "any" { "every element" } else if r.fits == "boxes" { "elements that hold others" } else { r.fits.split(",").join(", ") }})\n    {r.does}\n" }
+    return out.trim()
+}
+fn run(a: List[Text]) -> Int! uses io, fs.read, fs.write {
+    if a.len == 0 or a[0] == "help" or a[0] == "--help" { print(HELP); return 0 }
+    match a[0] {
+        "version" => { print("usml {VERSION} (language 0.1, {gcui.SOURCE})"); return 0 }
+        "catalog" => { print(list()); return 0 }
+        _ => {}
+    }
+    if not ["check", "render", "outline", "why"].contains(a[0]) { fail "there is no command `{a[0]}`; see `usml help`" }
+    if a.len < 2 or a[1].starts_with("-") { fail "`usml {a[0]}` needs a file" }
+    try known(a)
+    let src = try read_file(a[1])
+    match a[0] {
+        "check" => return try check(a[1], src, a)
+        "render" => return try render(a[1], src, a)
+        _ => {}
+    }
+    let r = engine.run(src, try view(a), fonts.load())
+    if a[0] == "outline" {
+        report(r.issues.filter(fn(i) = i.level == "error"), src, a[1])
+        print(scene.outline(r.scene))
+        return if engine.errors(r.issues) > 0 { 1 } else { 0 }
+    }
+    if a.len < 3 { fail "`usml why` needs a line number" }
+    let t = engine.why(r, try a[2].parse_int())
+    if t == "" { fail "no element starts on line {a[2]}" }
+    print(t.trim())
+    return 0
+}
+fn main() -> Int uses io, env, fs.read, fs.write {
+    return run(args()) catch why {
+        print_error("usml: {why}")
+        return 2
+    }
+}
