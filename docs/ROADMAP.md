@@ -1,6 +1,6 @@
 # Roadmap
 
-Internal document revision: rev.4. External document version: 0.4.0. Last edited: 2026-12-23T03:05:37+00:00.
+Internal document revision: rev.5. External document version: 0.4.0. Last edited: 2026-12-25T09:41:36+00:00.
 
 Phases end when a gate passes, not on a date. Phases 2 and 3 are the hard ones: input, text editing and accessibility are most of what a browser engine does well.
 
@@ -9,8 +9,8 @@ Phases end when a gate passes, not on a date. Phases 2 and 3 are the hard ones: 
 | 1. Foundation | Language 0.1, checker, layout, rasterizer, command, web build | All checks pass locally and in hosted CI, and native and web pixels are identical |
 | 2. A language for real screens (current) | Built: repeating over data, live data, tables, choices, styled words inside text, balanced lines, Every Width, a formatter, and in 0.3 select, checkbox, slider, navigation, scrolling parts, secret fields and sortable tables, and in 0.4 pictures, boards, groups, folds and file pickers. Still to build: photos, translations, right-to-left layout | Three existing GoreeCloud screens are described in USML with no workaround, and their owner prefers them |
 | 3. Interaction | State, bindings, Codi actions, focus, keyboard, text entry, scrolling, motion with reduced-motion support | A form is completed on Linux with only a keyboard, and again with only a screen reader |
-| 4. Native window on Linux | Windowing, GPU drawing, system fonts, full text shaping, accessibility through the platform's own interface | One non-critical app runs for 30 days beside the version it would replace |
-| 5. Codi IDE | Language server, live page, visual editing, checks across widths and themes, Codi beside USML | USML and Codi are developed in it every day for a month |
+| 4. Native window on Linux | Windowing, GPU drawing, system fonts, full text shaping, accessibility through the platform's own interface | One non-critical app runs beside the version it would replace and does the same work, every difference is explained, and the way back is tested. No fixed number of days |
+| 5. Codi IDE | Language server, live page, visual editing, checks across widths and themes, Codi beside USML | USML and Codi are developed in it, and every task of that work can be done there. No fixed number of days |
 | 6. Android and web hosts | Android view, browser host, tablets and foldables, offline packages | Accessibility and touch checks pass on real devices |
 | 7. More platforms | Windows, macOS, iOS, TV, watch, print | One source passes the shared conformance tests on each |
 | 8. 1.0 | Frozen language, public conformance suite, security review, compatibility promise | A second, independent reader of the specification passes the suite |
